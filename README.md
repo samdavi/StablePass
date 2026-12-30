@@ -1,14 +1,22 @@
-# StablePass
+<p align="center">
+  <img src="https://raw.githubusercontent.com/samdavi/StablePass/main/assets/stablepass-logo.png" alt="StablePass Logo" width="96" height="96" />
+</p>
 
-[![Website](https://img.shields.io/badge/website-stablepass.com-0f766e)](https://stablepass.com) [![Docker pulls](https://img.shields.io/docker/pulls/secbysam/stablepass)](https://hub.docker.com/r/secbysam/stablepass) [![Docker image size](https://img.shields.io/docker/image-size/secbysam/stablepass/latest)](https://hub.docker.com/r/secbysam/stablepass)
+<h1 align="center">StablePass</h1>
+
+<p align="center">
+  <a href="https://stablepass.com"><img src="https://img.shields.io/badge/website-stablepass.com-0f766e" alt="Website" /></a>
+  <a href="https://hub.docker.com/r/secbysam/stablepass"><img src="https://img.shields.io/docker/pulls/secbysam/stablepass" alt="Docker pulls" /></a>
+  <a href="https://hub.docker.com/r/secbysam/stablepass"><img src="https://img.shields.io/docker/image-size/secbysam/stablepass/latest" alt="Docker image size" /></a>
+</p>
 
 **StablePass** is a powerful tool designed to generate secure, random passwords that are specifically engineered to withstand common cyberattacks.
 
 Unlike standard generators, every password created by StablePass is automatically checked against public leak and hash-lookup sources, including **Have I Been Pwned**, **Weakpass**, **Gromweb**, **HashDecryption**, **CrackCrypt**, and **NTLM.PW**. If a generated password’s hash is found (meaning it can be reversed to plaintext or is already known from breaches), StablePass discards it and generates a new one. Sites that time out, rate-limit, or are unavailable are skipped.
 
-![StablePass Logo](assets/Generate-Password-screenshot.png)
+![StablePass Generate Password screenshot](https://raw.githubusercontent.com/samdavi/StablePass/main/assets/Generate-Password-screenshot.png)
 
-![StablePass Logo](assets/Check-Password-screenshot.png)
+![StablePass Check Password screenshot](https://raw.githubusercontent.com/samdavi/StablePass/main/assets/Check-Password-screenshot.png)
 
 ---
 

@@ -1,0 +1,28 @@
+name: Sync Docker Hub Description & README
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "README.md"
+      - ".github/workflows/dockerhub-readme.yml"
+  release:
+    types: [published]
+  workflow_dispatch:
+
+jobs:
+  sync-dockerhub-metadata:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Update Docker Hub description and README
+        uses: peter-evans/dockerhub-description@v4
+        with:
+          username: ${{ secrets.DOCKER_USERNAME }}
+          password: ${{ secrets.DOCKER_PASSWORD }}
+          repository: secbysam/stablepass
+          short-description: Generate and verify passwords against public breach and rainbow-table hash-lookup sources.
+          readme-filepath: ./README.md
