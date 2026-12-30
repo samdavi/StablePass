@@ -1,43 +1,25 @@
 $(document).ready(function() {
-    $("form").on("submit", function(event) {
+    $("form").on("submit", async function(event) {
+        event.preventDefault();
 
         $("#PasswordStrengthtextValue").removeClass();
         $('#PasswordInput').val("");
         $("#savetxtbutton").addClass("hidden");
         $("#saveprintbutton").addClass("hidden");
         $('#placeholderforgenerator').show();
-
-        $("#passwordorderedlist").empty();
-        $('#PasswordPlaintextValue').text("-");
-        $('#LowecaseCharacters').text("-");
-        $('#UppercaseCharacters').text("-");
-        $('#SymbolCharacters').text("-");
-        $('#NumberCharacters').text("-");
-        $('#SHA256HashValue').text("-");
-        $('#MD5HashValue').text("-");
-        $('#SHA1HashValue').text('-');
-        $('#SHA224HashValue').text('-');
-        $('#SHA384HashValue').text('-');
-        $('#SHA512HashValue').text('-');
-        $('#BLAKE2BHashValue').text('-');
-        $('#BLAKE2SHashValue').text('-');
-        $('#SHA3_224HashValue').text('-');
-        $('#SHA3_256HashValue').text('-');
-        $('#SHA3_384HashValue').text('-');
-        $('#SHA3_512HashValue').text('-');
-        $('#PasswordStrengthtextValue').text('-');
+        clearPasswordReport();
 
         $("#HolderforAlert").slideDown();
+        resetLookupProgress("#HolderforAlert");
+        $("#HolderforAlert .fa-cog").addClass("fa-spin");
+        $("#SubmitButton").prop("disabled", true);
 
-        // Initialse and Put Checkbox values into list
         var _Passwordpreferences = [];
         $.each($("input[name='preferences']:checked"), function() {
             _Passwordpreferences.push($(this).val());
         });
-        // Slider Value into list
         var _PasswordLength = $('#slider').val();
 
-        // Password Characters
         const inputfields = ['#ButtonLowercaseValue', '#ButtonUppercaseValue', '#ButtonSymbolsValue', '#ButtonNumbersValue']
         _passwordcharactersAmount = []
 
@@ -45,87 +27,92 @@ $(document).ready(function() {
             _passwordcharactersAmount.push($(inputfields[i]).val());
         }
 
-        // HTML to Server
-        $.ajax({
-                data: {
-                    Passwordpreferences: _Passwordpreferences,
-                    PasswordLength: _PasswordLength,
-                    PasswordCharactersAmount: _passwordcharactersAmount
-                },
-                type: 'POST',
-                url: '/process'
-            })
-            // Server to HTML
-            .done(function(data) {
+        var formData = new FormData();
+        _Passwordpreferences.forEach(function(preference) {
+            formData.append("Passwordpreferences[]", preference);
+        });
+        formData.append("PasswordLength", _PasswordLength);
+        _passwordcharactersAmount.forEach(function(amount) {
+            formData.append("PasswordCharactersAmount[]", amount);
+        });
+        appendHashScope(formData);
 
-                if (data.error) {
-                    $("#HolderforAlert").hide();
-                    $("#error").modal('show');
-                } else {
+        try {
+            var completed = null;
+            var failed = null;
+            var response = await lookupFetch("/process-stream", formData);
 
-                    $("#savetxtbutton").removeClass("hidden");
-                    $("#saveprintbutton").removeClass("hidden");
-
-                    Global_password = data.password
-                    Global_passwordstrength = data.passwordstrength
-
-                    PrintArray = [
-                        ["SHA256 Hash: ", data.SHA256Hash],
-                        ["MD5 Hash: ", data.MD5Hash],
-                        ["SHA1 Hash: ", data.SHA1Hash],
-                        ["SHA224 Hash: ", data.SHA224Hash],
-                        ["SHA384 Hash: ", data.SHA384Hash],
-                        ["SHA512 Hash: ", data.SHA512Hash],
-                        ["BLAKE2S Hash: ", data.BLAKE2SHash],
-                        ["BLAKE2B Hash: ", data.BLAKE2BHash],
-                        ["SHA3_224 Hash: ", data.SHA3_224Hash],
-                        ["SHA3_256 Hash: ", data.SHA3_256Hash],
-                        ["SHA3_384 Hash: ", data.SHA3_384Hash],
-                        ["SHA3_512 Hash: ", data.SHA3_512Hash],
-                        ["Lowercase Characters: ", data.LowercaseCount],
-                        ["Uppercase Characters: ", data.UppercaseCount],
-                        ["Symbol Characters: ", data.SymbolCount],
-                        ["Number Characters: ", data.NumbersCount]
-                    ]
-
-                    $("#HolderforAlert").slideUp();
-                    $('#placeholderforgenerator').hide();
-
-                    $('#PasswordInput').val(data.password);
-                    $('#SHA256HashValue').text(data.SHA256Hash);
-                    $('#PasswordPlaintextValue').text(data.password);
-                    $('#MD5HashValue').text(data.MD5Hash);
-                    $('#SHA1HashValue').text(data.SHA1Hash);
-                    $('#SHA224HashValue').text(data.SHA224Hash);
-                    $('#SHA384HashValue').text(data.SHA384Hash);
-                    $('#SHA512HashValue').text(data.SHA512Hash);
-                    $('#BLAKE2BHashValue').text(data.BLAKE2BHash);
-                    $('#BLAKE2SHashValue').text(data.BLAKE2SHash);
-                    $('#SHA3_224HashValue').text(data.SHA3_224Hash);
-                    $('#SHA3_256HashValue').text(data.SHA3_256Hash);
-                    $('#SHA3_384HashValue').text(data.SHA3_384Hash);
-                    $('#SHA3_512HashValue').text(data.SHA3_512Hash);
-                    $('#LowecaseCharacters').text(data.LowercaseCount);
-                    $('#UppercaseCharacters').text(data.UppercaseCount);
-                    $('#SymbolCharacters').text(data.SymbolCount);
-                    $('#NumberCharacters').text(data.NumbersCount);
-                    $('#PasswordStrengthtextValue').text(data.passwordstrength);
-
-                    AdvancedOptionsPasswordStrengthChange();
-
-                    passwordcharactersorderlocal = [];
-                    passwordcharactersorderprint = data.passwordcharactersorder
-
-                    data.passwordcharactersorder.forEach(function(element) {
-                        passwordcharactersorderlocal.push("<li>" + element + "</li>");
-                    });
-
-                    $("#passwordorderedlist").html(passwordcharactersorderlocal.join(''));
-
+            await readNdjsonStream(response, function(eventData) {
+                if (eventData.event === "complete") {
+                    completed = eventData;
+                    return;
                 }
+                if (eventData.event === "error") {
+                    failed = eventData;
+                    return;
+                }
+                updateLookupProgress("#HolderforAlert", eventData);
             });
 
-        event.preventDefault();
+            if (failed) {
+                $("#HolderforAlert .fa-cog").removeClass("fa-spin");
+                if (failed.error === "Nothing Selected") {
+                    $("#HolderforAlert").hide();
+                    $("#error").modal('show');
+                } else if (failed.error === "NoSafePasswordFound") {
+                    $("#HolderforAlert .lookup-status-text").text("Stopped after 10 failed passwords");
+                    $("#HolderforAlert .lookup-site-text").text("These settings are too easy to reverse");
+                    $("#weakPasswordText").text(failed.message || lookupErrorMessage(failed.error));
+                    $("#weakPassword").modal('show');
+                } else {
+                    $("#lookupErrorText").text(failed.message || lookupErrorMessage(failed.error));
+                    $("#lookupError").modal('show');
+                }
+                return;
+            }
 
+            if (!completed) {
+                $("#HolderforAlert").hide();
+                $("#lookupError").modal('show');
+                return;
+            }
+
+            $("#savetxtbutton").removeClass("hidden");
+            $("#saveprintbutton").removeClass("hidden");
+
+            Global_password = completed.password
+            Global_passwordstrength = completed.passwordstrength
+
+            PrintArray = [
+                ["SHA256 Hash: ", completed.SHA256Hash],
+                ["MD5 Hash: ", completed.MD5Hash],
+                ["SHA1 Hash: ", completed.SHA1Hash],
+                ["SHA224 Hash: ", completed.SHA224Hash],
+                ["SHA384 Hash: ", completed.SHA384Hash],
+                ["SHA512 Hash: ", completed.SHA512Hash],
+                ["BLAKE2S Hash: ", completed.BLAKE2SHash],
+                ["BLAKE2B Hash: ", completed.BLAKE2BHash],
+                ["SHA3_224 Hash: ", completed.SHA3_224Hash],
+                ["SHA3_256 Hash: ", completed.SHA3_256Hash],
+                ["SHA3_384 Hash: ", completed.SHA3_384Hash],
+                ["SHA3_512 Hash: ", completed.SHA3_512Hash],
+                ["Lowercase Characters: ", completed.LowercaseCount],
+                ["Uppercase Characters: ", completed.UppercaseCount],
+                ["Symbol Characters: ", completed.SymbolCount],
+                ["Number Characters: ", completed.NumbersCount]
+            ]
+
+            $('#PasswordInput').val(completed.password);
+            fillPasswordReport(completed, completed.password);
+            $("#HolderforAlert .fa-cog").removeClass("fa-spin");
+            $("#HolderforAlert .lookup-status-text").text("Finished after " + completed.attempts.length + " attempt" + (completed.attempts.length === 1 ? "" : "s"));
+            $("#HolderforAlert .lookup-site-text").text("Accepted password: " + completed.password);
+            $("#HolderforAlert .lookup-progress-bar").css("width", "100%");
+        } catch (error) {
+            $("#HolderforAlert").hide();
+            $("#lookupError").modal('show');
+        } finally {
+            $("#SubmitButton").prop("disabled", false);
+        }
     });
 });

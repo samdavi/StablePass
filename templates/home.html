@@ -72,6 +72,40 @@
             </div>
          </div>
       </div>
+      <!--Weak password settings-->
+      <div id="weakPassword" class="modal fade" tabindex="-1">
+         <div class="modal-dialog modal-dialog-centered">
+            <div class="modal-content">
+               <div class="modal-header">
+                  <h5 class="modal-title">Password settings are too weak</h5>
+                  <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+               </div>
+               <div class="modal-body">
+                  <p id="weakPasswordText">StablePass tried 10 passwords with these settings and every one was found or reversed online. The complexity is very low and easily reversible. Increase the length and include uppercase letters, lowercase letters, numbers, and symbols.</p>
+               </div>
+               <div class="modal-footer">
+                  <button type="button" class="btn Pressedbutton" style="background: rgb(50, 52, 55);" data-bs-dismiss="modal">Dismiss</button>
+               </div>
+            </div>
+         </div>
+      </div>
+      <!--Lookup Error-->
+      <div id="lookupError" class="modal fade" tabindex="-1">
+         <div class="modal-dialog modal-dialog-centered">
+            <div class="modal-content">
+               <div class="modal-header">
+                  <h5 class="modal-title">Lookup Failed</h5>
+                  <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+               </div>
+               <div class="modal-body">
+                  <p id="lookupErrorText"> <strong> The online hash lookup could not be completed. </strong> <br> <br> Please try again in a moment. StablePass will not present a password as safe unless the lookup sites can be checked. </p>
+               </div>
+               <div class="modal-footer">
+                  <button type="button" class="btn Pressedbutton" style="background: rgb(50, 52, 55);" data-bs-dismiss="modal">Dismiss</button>
+               </div>
+            </div>
+         </div>
+      </div>
       {% if show_performance_notice %}
       <!--Performance Notice-->
       <div id="performanceNotice" class="modal fade" tabindex="-1">
@@ -103,30 +137,6 @@
             <div>
                <div>
                   <h2 id="ToolText">Secure Password Generator</h2>
-                  <div id="HolderforAlert">
-                     <div id="Alert" class="alert alert-warning d-flex align-items-center" role="alert">
-                        <i class="fas fa-cog fa-spin"></i>
-                        <div class="PasswordGenerating"> <strong style="margin-left:20px;">Please Wait - Password is being generated... Hashes are being checked... </strong> </div>
-                     </div>
-                  </div>
-                  <div id="PasswordElementsInput">
-                     <div class="input-group">
-                        <input disabled autocomplete="off" class="form-control" type="text" id="PasswordInput" placeholder="( Generated Password Will Appear Here )" />
-                        <button class="btn btn-primary" id="CopyButton" onclick="copyFunction()">Copy</button>
-                     </div>
-                     <div class="PasswordManagerText">
-                        <p> Please use a password manager such as <a href="https://1password.com/" target="_blank" rel="noopener noreferrer"> 1Password (Paid) </a>, <a href="https://www.lastpass.com/" target="_blank" rel="noopener noreferrer"> LastPass (Free/Paid) </a>, <a href="https://bitwarden.com//" target="_blank" rel="noopener noreferrer"> Bitwarden (Free/Paid) </a>, <a href="https://keepass.info/" target="_blank" rel="noopener noreferrer"> KeePass (Free) </a> to securely store and remember generated passwords. Alternatively you can save as text file or print using the buttons below which will appear after password generation. </p>
-                     </div>
-                  </div>
-               </div>
-               <div>
-                  <div>
-                     <button class="btn UnpressedButton hidden" id="savetxtbutton" onclick="savemodal(event)">Save Password to txt file</button>
-                     <button class="btn UnpressedButton hidden" id="saveprintbutton" onclick="savemodal(event)">Print Password</button>
-                  </div>
-               </div>
-               <button class="btn Showadvanceddetails" id="Showadvanceddetails">Click Here to View Password Report ⯆</button>
-               {% include '_AdvancedOptionsElement.html' %}
                <!-- Form Start-->
                <form id="form">
                   <div class="PasswordElements">
@@ -172,11 +182,44 @@
                            <input autocomplete="off" dir="rtl" class="advancedoptioninput" id="ButtonNumbersValue" type="number" min="1" value=0 disabled>
                            </button>
                         </div>
+                        {% include '_lookup_scope.html' %}
                      </div>
                   </div>
                   <!-- Form Finish -->
                   <button class="btn btn-primary" id="SubmitButton" style="background: rgb(50, 52, 55);">Generate</button>
                </form>
+                  <div id="HolderforAlert">
+                     <div id="Alert" class="alert alert-warning lookup-progress-panel" role="status">
+                        <div class="lookup-progress-header">
+                           <i class="fas fa-cog fa-spin"></i>
+                           <div>
+                              <strong class="lookup-status-text">Please wait - passwords are being generated and checked...</strong>
+                              <div class="lookup-site-text">Preparing lookup...</div>
+                           </div>
+                        </div>
+                        <div class="progress lookup-progress-track">
+                           <div class="progress-bar lookup-progress-bar" role="progressbar" style="width: 0%;" aria-valuenow="0" aria-valuemin="0" aria-valuemax="100"></div>
+                        </div>
+                        <div class="status-pane" aria-live="polite"></div>
+                     </div>
+                  </div>
+                  <div id="PasswordElementsInput">
+                     <div class="input-group">
+                        <input disabled autocomplete="off" class="form-control" type="text" id="PasswordInput" placeholder="( Generated Password Will Appear Here )" />
+                        <button class="btn btn-primary" id="CopyButton" onclick="copyFunction()">Copy</button>
+                     </div>
+                     <div class="PasswordManagerText">
+                        <p> Please use a password manager such as <a href="https://1password.com/" target="_blank" rel="noopener noreferrer"> 1Password (Paid) </a>, <a href="https://www.lastpass.com/" target="_blank" rel="noopener noreferrer"> LastPass (Free/Paid) </a>, <a href="https://bitwarden.com//" target="_blank" rel="noopener noreferrer"> Bitwarden (Free/Paid) </a>, <a href="https://keepass.info/" target="_blank" rel="noopener noreferrer"> KeePass (Free) </a> to securely store and remember generated passwords. Alternatively you can save as text file or print using the buttons below which will appear after password generation. </p>
+                     </div>
+                  </div>
+               <div>
+                  <div>
+                     <button class="btn UnpressedButton hidden" id="savetxtbutton" onclick="savemodal(event)">Save Password to txt file</button>
+                     <button class="btn UnpressedButton hidden" id="saveprintbutton" onclick="savemodal(event)">Print Password</button>
+                  </div>
+               </div>
+               <button class="btn Showadvanceddetails" id="Showadvanceddetails">Click Here to View Password Report ⯆</button>
+               {% include '_AdvancedOptionsElement.html' %}
             </div>
          </div>
          </div>
@@ -191,9 +234,7 @@
                   <p style="color: white;">
                      This tool let your generate secure passwords that are uncrackable using typical methods. You have the option to create 8 - 128 Character passwords with lowercase characters, uppercase characters, symbols and numbers.
                      <br><br>
-                     Each password generated is converted to a MD5 and SHA256 hash and attempted to be reversed from hash value to plaintext using online rainbow tables from various sources. If the random password was 
-                     reversed successfully, than the generated password is disgarded and a new password is generated and put through the same process. Once the algorithm generates a password that cannot be reversed to 
-                     plaintext, it is shown to the user.
+                     Each password generated is hashed and checked against public lookup sites such as Have I Been Pwned, Weakpass, Gromweb, HashDecryption, CrackCrypt, and NTLM.PW. You can search common hash types, every hash type, or only the types you choose. If a site times out or is unavailable, that lookup is skipped. If the random password is found, it is discarded and a new password is generated. Once a password cannot be found online, it is shown to the user.
                   </p>
                   <h3 style="color: white;">
                      <strong>How does this tool keep me safe? </strong>
@@ -276,8 +317,8 @@
                <div class="col-sm-6 col-md-5 col-lg-4 item">
                   <div class="box">
                      <i class="fa fa-github icon"></i>
-                     <h3 class="name">Built upon 'S-T-H'</h3>
-                     <p class="description"><a href="https://github.com/HashPals/Search-That-Hash" style="text-decoration: none;">Search that Hash (STH)</a> is an open-source project for searching hashes online.</p>
+                     <h3 class="name">Live hash lookups</h3>
+                     <p class="description">Each candidate is checked across multiple public lookup sites, with a live pass, fail, or skip result for every check.</p>
                   </div>
                </div>
                <div class="col-sm-6 col-md-5 col-lg-4 item">

@@ -611,6 +611,126 @@ h3 {
 	display: none;
 }
 
+.lookup-progress-panel {
+	display: block;
+	text-align: left;
+}
+
+.lookup-progress-header {
+	display: flex;
+	align-items: flex-start;
+	gap: 16px;
+	margin-bottom: 12px;
+}
+
+.lookup-site-text {
+	margin-top: 4px;
+	color: #5c6368;
+	word-break: break-all;
+}
+
+.lookup-progress-track {
+	height: 14px;
+	background: #f3e2b3;
+	border-radius: 20px;
+	overflow: hidden;
+}
+
+.lookup-progress-bar {
+	background: #313437;
+	transition: width 0.25s ease;
+}
+
+.attempt-log {
+	margin-top: 14px;
+	max-height: 220px;
+	overflow-y: auto;
+	background: #fff;
+	border-radius: 8px;
+	padding: 8px;
+}
+
+.attempt-row {
+	display: grid;
+	grid-template-columns: 72px 42px minmax(80px, 1fr) minmax(120px, 1.2fr);
+	gap: 8px;
+	align-items: center;
+	padding: 6px 8px;
+	border-bottom: 1px solid #eef4f7;
+	font-size: 14px;
+}
+
+.attempt-row:last-child {
+	border-bottom: none;
+}
+
+.attempt-badge {
+	font-weight: bold;
+	font-size: 12px;
+}
+
+.attempt-trying .attempt-badge {
+	color: #8a6d1b;
+}
+
+.attempt-fail .attempt-badge,
+.site-found {
+	color: #b02a37;
+}
+
+.attempt-pass .attempt-badge,
+.site-clear {
+	color: #198754;
+}
+
+.site-error {
+	color: #6c757d;
+}
+
+.attempt-password {
+	font-family: Consolas, "Courier New", monospace;
+	word-break: break-all;
+}
+
+.attempt-detail,
+.match-summary,
+#MatchLocationSummary {
+	color: #5c6368;
+}
+
+#MatchLocationSummary {
+	text-align: center;
+	margin-top: 12px;
+}
+
+#MatchLocationSummary ul,
+.lookup-site-list {
+	text-align: left;
+	margin: 8px 0 16px 0;
+	padding-left: 20px;
+}
+
+#LookupMatchResults,
+#GenerationAttemptResults {
+	margin-bottom: 12px;
+}
+
+#LookupMatchResults p,
+#GenerationAttemptResults p,
+.lookup-site-list li {
+	color: #d7dbe0;
+}
+
+@media (max-width: 767px) {
+	.attempt-row {
+		grid-template-columns: 72px 1fr;
+	}
+
+	.attempt-detail {
+		grid-column: 1 / -1;
+	}
+}
+
 #PasswordGenerating {
 	display: flex;
 	justify-content: center;
@@ -814,11 +934,88 @@ input {
 }
 
 .PasswordElements {
-	margin-top: 80px;
+	margin-top: 24px;
 	width: 100%;
 	background-color: white;
 	border-radius: 15px;
 	padding-bottom: 25px;
+}
+
+.lookup-scope {
+	margin-top: 18px;
+}
+
+.lookup-scope-options {
+	display: grid;
+	gap: 8px;
+	margin: 10px 0 12px 0;
+}
+
+.lookup-scope-option,
+.specific-hash-type {
+	display: block;
+	text-align: left;
+	color: #313437;
+}
+
+.lookup-scope-option span,
+.specific-hash-type em {
+	display: block;
+	color: #7d8285;
+	font-size: 13px;
+	font-style: normal;
+	margin-left: 22px;
+}
+
+.specific-hash-types {
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+	gap: 6px 12px;
+	padding: 10px;
+	background: #eef4f7;
+	border-radius: 8px;
+}
+
+.specific-hash-types.hidden {
+	display: none;
+}
+
+.status-pane {
+	margin-top: 14px;
+	max-height: 280px;
+	overflow-y: auto;
+	background: #1c1e21;
+	color: #e8eaed;
+	border-radius: 8px;
+	padding: 10px 12px;
+	font-family: Consolas, "Courier New", monospace;
+	font-size: 13px;
+	text-align: left;
+}
+
+.status-line {
+	padding: 3px 0;
+	word-break: break-word;
+}
+
+.status-checking {
+	color: #85c1e9;
+}
+
+.status-pass {
+	color: #7dcea0;
+}
+
+.status-fail {
+	color: #f1948a;
+}
+
+.status-skip {
+	color: #f7dc6f;
+}
+
+.status-info {
+	color: #d5d8dc;
 }
 
 .PasswordPropertiesText {

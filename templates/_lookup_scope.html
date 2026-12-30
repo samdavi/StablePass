@@ -1,0 +1,47 @@
+<div class="lookup-scope">
+   <h5 class="text-start PasswordPropertiesText" style="font-weight: bold;">Hash Lookup Scope</h5>
+   <p>Choose which hash types to search. Sites that time out, hit a rate limit, or are unavailable are skipped.</p>
+   <div class="lookup-scope-options">
+      <label class="lookup-scope-option">
+         <input type="radio" name="hashScope" value="common" checked>
+         Common hash types
+         <span>MD5, SHA-1, SHA-256, SHA-512, NTLM</span>
+      </label>
+      <label class="lookup-scope-option">
+         <input type="radio" name="hashScope" value="all">
+         All hash types
+         <span>Every hash type this tool can compute</span>
+      </label>
+      <label class="lookup-scope-option">
+         <input type="radio" name="hashScope" value="specific">
+         Specific hash types
+         <span>Search only the types you select</span>
+      </label>
+   </div>
+   <div class="specific-hash-types hidden" id="SpecificHashTypes">
+      {% for hash_type in hash_types %}
+      <label class="specific-hash-type">
+         <input type="checkbox" name="hashTypes" value="{{ hash_type.id }}">
+         {{ hash_type.label }}{% if hash_type.common %} <em>common</em>{% endif %}
+      </label>
+      {% endfor %}
+   </div>
+</div>
+<script>
+document.addEventListener('DOMContentLoaded', function() {
+   var radios = document.querySelectorAll('input[name="hashScope"]');
+   var specific = document.getElementById('SpecificHashTypes');
+   function syncScope() {
+      var selected = document.querySelector('input[name="hashScope"]:checked');
+      if (selected && selected.value === 'specific') {
+         specific.classList.remove('hidden');
+      } else {
+         specific.classList.add('hidden');
+      }
+   }
+   radios.forEach(function(radio) {
+      radio.addEventListener('change', syncScope);
+   });
+   syncScope();
+});
+</script>
