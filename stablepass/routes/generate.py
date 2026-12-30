@@ -6,8 +6,10 @@ from flask import jsonify
 
 from ..config import MAX_GENERATION_ATTEMPTS, WEAK_PASSWORD_MESSAGE
 from ..generation import generate_candidate, generate_password_until_clear, parse_generation_request
+from ..guidelines import get_guidelines
 from ..hash_lookup import HASH_LABELS, planned_checks, raise_if_cancelled
 from ..hashing import compute_hashes
+from ..password_analysis import analyze_password
 from ..request_io import (
     lookup_mode_from_request,
     selected_hash_types_from_request,
@@ -24,7 +26,6 @@ def register(app):
         if not parsed:
             return jsonify({"error": "Nothing Selected"})
 
-        PasswordLength, preferences, PasswordCharactersAmount = parsed
         hash_scope, selected_hash_ids = selected_hash_types_from_request()
         selected_site_ids = selected_lookup_sites_from_request()
         lookup_mode = lookup_mode_from_request()
@@ -33,9 +34,7 @@ def register(app):
         if not selected_site_ids:
             return jsonify({"error": "NoLookupSites"})
         passwordGenerated, attempts, lookup = generate_password_until_clear(
-            PasswordLength,
-            preferences,
-            PasswordCharactersAmount,
+            parsed,
             selected_hash_ids,
             stop_on_match=stop_on_match_for_mode(lookup_mode),
             selected_site_ids=selected_site_ids,
@@ -55,6 +54,7 @@ def register(app):
             selected_hash_types=selected_hash_ids,
         )
         payload["lookupMode"] = lookup_mode
+        payload["analysis"] = analyze_password(passwordGenerated, guidelines=get_guidelines())
         return jsonify(payload)
 
     @app.route("/process-stream", methods=["POST"])
@@ -65,7 +65,6 @@ def register(app):
                 yield ndjson_line({"event": "error", "error": "Nothing Selected"})
             return stream_response(error_stream())
 
-        PasswordLength, preferences, PasswordCharactersAmount = parsed
         hash_scope, selected_hash_ids = selected_hash_types_from_request()
         selected_site_ids = selected_lookup_sites_from_request()
         lookup_mode = lookup_mode_from_request()
@@ -100,8 +99,7 @@ def register(app):
             })
             for attempt_number in range(1, MAX_GENERATION_ATTEMPTS + 1):
                 raise_if_cancelled()
-                passwordGenerated = generate_candidate(
-                    PasswordLength, preferences, PasswordCharactersAmount)
+                passwordGenerated = generate_candidate(parsed)
                 if previous_password:
                     yield ndjson_line({
                         "event": "log",
@@ -184,6 +182,7 @@ def register(app):
                     )
                     result["event"] = "complete"
                     result["lookupMode"] = lookup_mode
+                    result["analysis"] = analyze_password(passwordGenerated, guidelines=get_guidelines())
                     yield ndjson_line(result)
                     return
                 previous_password = passwordGenerated

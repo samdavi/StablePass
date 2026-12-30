@@ -49,11 +49,13 @@ This approach ensures passwords are not just mathematically complex, but also re
 
 ## ✨ Features
 
-- **Rainbow Table Resistance** – Ensures passwords do not exist in known leak databases  
-- **OWASP Standard Compliance** – Generates strong passwords following modern security guidelines  
-- **Simple & Advanced Modes** – Tailor complexity to your specific needs  
-- **Privacy First** – No personal data collection, logging, or password storage  
-- **Free & Open Source** – Completely free to use  
+- **Rainbow-Table & Breach Resistance** – Automatically verifies every generated password against **Have I Been Pwned** (k-anonymity) and 5 direct reverse-hash lookup sources before showing it to you
+- **3 Password Styles & Quick Presets** – Choose **Maximum Compliance** (20-char random), **Balanced & Memorable** (unrelated random word passphrase), **Just Secure Enough** (12-char legacy baseline), or **Custom** (**Super Secure**, **Memorable**, or **Pronounceable** with custom separators, minimums, and ambiguous-character filtering)
+- **Compliance & Quality Targets** – Tick exactly which standards (**NIST SP 800-63B-4**, **OWASP**, **CISA**, **NCSC**), 7-pillar pattern checks, and guessing-time goals your generated password must pass
+- **7-Pillar Local Password Analyser** – Runs 48 local checks in milliseconds (policy masks, 2D/numpad/non-QWERTY keyboard walks, cracking-rule mutations & ROT13/shift ciphers, seasonal/calendar clichés, personal categories, Shannon entropy, compressibility, and n-gram scoring) with clear **PASS / FAIL** dropdowns and collapsible **Technical Metadata**
+- **Branded PDF & Text Reports** – Export any generated, checked, or analysed password as a clean, styled **PDF Security Report** (100% client-side) or `.txt` file
+- **Privacy First & Cancellable** – Passwords are masked by default, never stored on the server, every page supports instant **Stop**, and a backend watchdog automatically stops stalled lookups
+- **Free & Open Source** – Completely free to use and self-host via Docker
 
 ---
 

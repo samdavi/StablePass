@@ -4,8 +4,10 @@ from __future__ import annotations
 
 from flask import jsonify, request
 
+from ..guidelines import get_guidelines
 from ..hash_lookup import HASH_LABELS, lookup_hashes, planned_checks, raise_if_cancelled
 from ..hashing import compute_hashes
+from ..password_analysis import analyze_password
 from ..request_io import (
     lookup_mode_from_request,
     selected_hash_types_from_request,
@@ -45,6 +47,10 @@ def register(app):
                 selected_hash_types=selected_hash_ids,
             )
             payload["lookupMode"] = lookup_mode
+            try:
+                payload["analysis"] = analyze_password(Password, guidelines=get_guidelines())
+            except ValueError:
+                pass
             return jsonify(payload)
         return jsonify({"error": "NoPasswordEntered"})
 
@@ -114,6 +120,10 @@ def register(app):
             )
             result["event"] = "complete"
             result["lookupMode"] = lookup_mode
+            try:
+                result["analysis"] = analyze_password(Password, guidelines=get_guidelines())
+            except ValueError:
+                pass
             yield ndjson_line(result)
 
         return cancellable_stream(check_stream)

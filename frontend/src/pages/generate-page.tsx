@@ -1,23 +1,26 @@
-import { useEffect, useMemo, useRef, useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import { Link, useLocation, useNavigate } from "react-router-dom"
-import { CheckIcon, ShieldAlertIcon, ShieldCheckIcon, SparklesIcon, SquareIcon } from "lucide-react"
+import { ChevronDownIcon, ChevronUpIcon, EyeIcon, EyeOffIcon, ShieldAlertIcon, ShieldCheckIcon, SparklesIcon, SquareIcon } from "lucide-react"
 import { toast } from "sonner"
 
 import { GuardedAction } from "@/components/guarded-action"
 import { HowThisWorks } from "@/components/how-this-works"
 import { LookupSettings } from "@/components/lookup-settings"
 import { NumberStepper } from "@/components/number-stepper"
-import { formatPasswordReport, PasswordReport } from "@/components/password-report"
+import { formatPasswordReport } from "@/components/password-report"
 import { ResultActions } from "@/components/result-actions"
-import { SavePrintDialog } from "@/components/save-print-dialog"
+import { SavePrintDialog, type ExportFormat } from "@/components/save-print-dialog"
 import { StatusPane, type StatusLine } from "@/components/status-pane"
 import { markTriedPasswordsStopped, TriedPasswords, type TriedPassword } from "@/components/tried-passwords"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
+import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
+import { Checkbox } from "@/components/ui/checkbox"
+import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
+import { Progress } from "@/components/ui/progress"
 import { Slider } from "@/components/ui/slider"
-import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import {
   appendLookupSettings,
   errorMessage,
@@ -28,7 +31,8 @@ import {
   type StreamEvent,
 } from "@/lib/api"
 import { useBootstrap } from "@/lib/bootstrap"
-import { downloadTextFile, escapeHtml, labeledFilename, printHtml } from "@/lib/export-result"
+import { formatAnalyzeReport } from "@/lib/analyze-report"
+import { buildStyledReportHtml, downloadTextFile, labeledFilename, printHtml } from "@/lib/export-result"
 import { useLookupSession } from "@/lib/lookup-session"
 import { readStoredLookupSites, storeLookupSites } from "@/lib/lookup-sites"
 import { formatLookupSourceList, publicLookupSourceNames } from "@/lib/lookup-sources"
@@ -36,16 +40,99 @@ import {
   passwordStrength,
   passwordStrengthReasons,
   previewPasswordFromSettings,
-  recommendedSettings,
   recommendedSettingsSource,
-  settingsStrengthReasons,
   strengthTone,
   type CharacterPreference,
   type GenerateSettings,
   type StrengthReason,
 } from "@/lib/password"
 
-const characterOptions: CharacterPreference[] = ["Lowercase", "Uppercase", "Symbols", "Numbers"]
+const characterOptions: { id: CharacterPreference; label: string; example: string }[] = [
+  { id: "Lowercase", label: "Lowercase", example: "abc" },
+  { id: "Uppercase", label: "Uppercase", example: "ABC" },
+  { id: "Symbols", label: "Symbols", example: "!@#" },
+  { id: "Numbers", label: "Numbers", example: "123" },
+]
+
+type PasswordMode = "random" | "memorable" | "pronounceable"
+type WordSeparator = "-" | "." | "_" | "/" | " " | "random"
+
+const PASSWORD_MODES: { id: PasswordMode; title: string; subtitle: string; example: string }[] = [
+  {
+    id: "random",
+    title: "Super Secure",
+    subtitle: "Completely random characters, no dictionary words, filtered to ace Analyse.",
+    example: "Q&+6yeF_8:3@JEEU",
+  },
+  {
+    id: "memorable",
+    title: "Memorable",
+    subtitle: "Unrelated random words joined by dashes or symbols (easy to remember).",
+    example: "Velvet-48-Quartz-ember-canyon",
+  },
+  {
+    id: "pronounceable",
+    title: "Pronounceable",
+    subtitle: "Random spoken syllables with no dictionary words (easy to type).",
+    example: "Bequm-nopim-25-jereb-Sisu",
+  },
+]
+
+const SEPARATOR_OPTIONS: { id: WordSeparator; label: string }[] = [
+  { id: "-", label: "Dash (-)" },
+  { id: ".", label: "Dot (.)" },
+  { id: "_", label: "Underscore (_)" },
+  { id: "/", label: "Slash (/)" },
+  { id: " ", label: "Space" },
+  { id: "random", label: "Random symbol" },
+]
+
+type ComplianceTargetId = "nist" | "owasp" | "cisa" | "ncsc" | "patterns" | "guessing" | "overview"
+
+const COMPLIANCE_TARGETS: { id: ComplianceTargetId; label: string; detail: string; minLength?: number }[] = [
+  { id: "nist", label: "NIST SP 800-63B-4", detail: "15+ chars single-factor, no common/compromised patterns", minLength: 15 },
+  { id: "owasp", label: "OWASP Auth & ASVS 5.0", detail: "15+ chars recommended length", minLength: 15 },
+  { id: "cisa", label: "CISA", detail: "16+ chars, random, unique, no walks or masks", minLength: 16 },
+  { id: "ncsc", label: "NCSC", detail: "16+ chars or multi-word passphrase", minLength: 16 },
+  { id: "patterns", label: "Pattern & weakness checks", detail: "Pass all 7 local pattern pillars (masks, walks, mutations, categories, stats)" },
+  { id: "guessing", label: "Guessing time resilience", detail: "Years or centuries across online & offline attack models", minLength: 15 },
+  { id: "overview", label: "Overview strength metrics", detail: "15+ chars, 60+ bits effective entropy, 3+ character classes", minLength: 15 },
+]
+
+type PresetId = "maximum" | "balanced" | "baseline" | "custom"
+
+const PRESETS: { id: PresetId; title: string; badge: string; subtitle: string; example: string }[] = [
+  {
+    id: "maximum",
+    title: "Maximum Compliance",
+    badge: "All 7/7 targets",
+    subtitle: "20-char Super Secure random password — aces NIST, OWASP, CISA, NCSC, Patterns, Guessing time & Overview.",
+    example: "Q&+6yeF_8:3@JEEU!k4m",
+  },
+  {
+    id: "balanced",
+    title: "Balanced & Memorable",
+    badge: "Easy to type",
+    subtitle: "4-word random passphrase with dashes & number — compliant with NIST, OWASP, CISA, NCSC & Patterns.",
+    example: "Velvet-48-Quartz-ember-canyon",
+  },
+  {
+    id: "baseline",
+    title: "Just Secure Enough",
+    badge: "Legacy sites",
+    subtitle: "12-char random password — clears rainbow tables & pattern checks for sites with tighter length limits.",
+    example: "k7!mP2#qR9@x",
+  },
+  {
+    id: "custom",
+    title: "Custom",
+    badge: "Full control",
+    subtitle: "Unlock every section below to customise style, length, character types, compliance targets & lookup sources.",
+    example: "Your custom rules",
+  },
+]
+
+type SectionKey = "style" | "length" | "characters" | "compliance" | "lookup"
 
 export function GeneratePage() {
   const location = useLocation()
@@ -54,10 +141,41 @@ export function GeneratePage() {
   const { startLookup, stopLookup, clearLookup } = useLookupSession()
   const attemptLimit = maxGenerationAttempts || 10
   const commonHashTypes = hashTypes.filter((item) => item.common).map((item) => item.id)
-  const [length, setLength] = useState(15)
-  const [preferences, setPreferences] = useState<CharacterPreference[]>([])
-  const [minimums, setMinimums] = useState(recommendedSettings.minimums)
+  const [activePreset, setActivePreset] = useState<PresetId>("maximum")
+  const isCustom = activePreset === "custom"
+  const [passwordMode, setPasswordMode] = useState<PasswordMode>("random")
+  const [length, setLength] = useState(20)
+  const [preferences, setPreferences] = useState<CharacterPreference[]>(["Lowercase", "Uppercase", "Symbols", "Numbers"])
+  const [minimums, setMinimums] = useState<Record<CharacterPreference, number>>({
+    Lowercase: 2,
+    Uppercase: 2,
+    Symbols: 2,
+    Numbers: 2,
+  })
+  const [excludeAmbiguous, setExcludeAmbiguous] = useState(false)
+  const [wordCount, setWordCount] = useState(4)
+  const [wordSeparator, setWordSeparator] = useState<WordSeparator>("-")
+  const [capitalizeWords, setCapitalizeWords] = useState(true)
+  const [includeNumber, setIncludeNumber] = useState(true)
+  const [selectedTargets, setSelectedTargets] = useState<ComplianceTargetId[]>([
+    "nist",
+    "owasp",
+    "cisa",
+    "ncsc",
+    "patterns",
+    "guessing",
+    "overview",
+  ])
+  const [openSections, setOpenSections] = useState<Record<SectionKey, boolean>>({
+    style: false,
+    length: false,
+    characters: false,
+    compliance: false,
+    lookup: false,
+  })
   const [showInvalid, setShowInvalid] = useState(false)
+  const [passwordVisible, setPasswordVisible] = useState(false)
+  const [progressOpen, setProgressOpen] = useState(false)
   const [hashScope, setHashScope] = useState<HashScope>("common")
   const [selectedHashTypes, setSelectedHashTypes] = useState<string[]>([])
   const [lookupMode, setLookupMode] = useState<LookupMode>("strict")
@@ -66,6 +184,7 @@ export function GeneratePage() {
   const lookupSourceCount = lookupSourceNames.length
   const [selectedLookupSites, setSelectedLookupSites] = useState<string[]>(() => readStoredLookupSites(lookupSiteIds))
   const [running, setRunning] = useState(false)
+  const settingsLocked = !isCustom || running
   const runningRef = useRef(false)
   const [progress, setProgress] = useState(0)
   const completedChecksRef = useRef(0)
@@ -77,26 +196,18 @@ export function GeneratePage() {
   const [error, setError] = useState("")
   const [saveOpen, setSaveOpen] = useState(false)
   const [saveMode, setSaveMode] = useState<"txt" | "print">("txt")
+  const [exportFormat, setExportFormat] = useState<ExportFormat>("pdf")
   const [label, setLabel] = useState("")
-  const [includeReport, setIncludeReport] = useState(false)
+  const [includeReport, setIncludeReport] = useState(true)
 
   const previewPassword = result?.password || previewPasswordFromSettings(length, preferences)
-  const previewStrength = preferences.length ? passwordStrength(previewPassword) : "NA"
-  const missingTypes = preferences.length === 0
+  const previewStrength = passwordMode === "random" ? (preferences.length ? passwordStrength(previewPassword) : "NA") : "Strong Password"
+  const missingTypes = passwordMode === "random" && preferences.length === 0
   const missingHashTypes = hashScope === "specific" && selectedHashTypes.length === 0
   const missingLookupSites = selectedLookupSites.length === 0
   const generateBlocked = missingTypes || missingHashTypes || missingLookupSites
   const generatedStrength = result?.password ? passwordStrength(result.password) : ""
   const compliesWithBestPractices = generatedStrength === "Strong Password"
-  const strengthReasons = useMemo(() => {
-    if (result?.password) {
-      return passwordStrengthReasons(result.password)
-    }
-    if (!preferences.length) {
-      return []
-    }
-    return settingsStrengthReasons(length, preferences, minimums)
-  }, [length, minimums, preferences, result?.password])
 
   useEffect(() => {
     if (!(location.state as { generateStrong?: boolean } | null)?.generateStrong) {
@@ -109,26 +220,101 @@ export function GeneratePage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
-  function applyRecommended() {
-    setLength(recommendedSettings.length)
-    setPreferences(recommendedSettings.preferences)
-    setMinimums(recommendedSettings.minimums)
+  function toggleSection(key: SectionKey) {
+    setOpenSections((current) => ({ ...current, [key]: !current[key] }))
+  }
+
+  function applyPreset(preset: PresetId) {
+    setActivePreset(preset)
     setShowInvalid(false)
     setError("")
+    if (preset === "custom") {
+      setOpenSections((current) => ({ ...current, style: true }))
+      return
+    }
+    setOpenSections({ style: false, length: false, characters: false, compliance: false, lookup: false })
+    if (preset === "maximum") {
+      setPasswordMode("random")
+      setLength(20)
+      setPreferences(["Lowercase", "Uppercase", "Symbols", "Numbers"])
+      setMinimums({ Lowercase: 2, Uppercase: 2, Symbols: 2, Numbers: 2 })
+      setExcludeAmbiguous(false)
+      setSelectedTargets(["nist", "owasp", "cisa", "ncsc", "patterns", "guessing", "overview"])
+      return
+    }
+    if (preset === "balanced") {
+      setPasswordMode("memorable")
+      setWordCount(4)
+      setWordSeparator("-")
+      setCapitalizeWords(true)
+      setIncludeNumber(true)
+      setSelectedTargets(["nist", "owasp", "cisa", "ncsc", "patterns", "guessing", "overview"])
+      return
+    }
+    // baseline: "Just Secure Enough"
+    setPasswordMode("random")
+    setLength(12)
+    setPreferences(["Lowercase", "Uppercase", "Symbols", "Numbers"])
+    setMinimums({ Lowercase: 1, Uppercase: 1, Symbols: 1, Numbers: 1 })
+    setExcludeAmbiguous(false)
+    setSelectedTargets(["patterns"])
+  }
+
+  function applyRecommended() {
+    applyPreset("maximum")
+  }
+
+  function toggleTarget(id: ComplianceTargetId, checked: boolean) {
+    setActivePreset("custom")
+    setSelectedTargets((current) => {
+      const next = checked
+        ? current.includes(id) ? current : [...current, id]
+        : current.filter((item) => item !== id)
+      if (checked && passwordMode === "random") {
+        const target = COMPLIANCE_TARGETS.find((item) => item.id === id)
+        if (target?.minLength && length < target.minLength) {
+          setLength(target.minLength)
+        }
+        if (id === "overview" && preferences.length < 3) {
+          setPreferences(["Lowercase", "Uppercase", "Symbols", "Numbers"])
+        }
+      }
+      return next
+    })
+  }
+
+  function toggleCharacterType(type: CharacterPreference, checked: boolean) {
+    setActivePreset("custom")
+    setPreferences((current) => {
+      const next = checked
+        ? current.includes(type) ? current : [...current, type]
+        : current.filter((item) => item !== type)
+      if (next.length) {
+        setShowInvalid(false)
+      }
+      return next
+    })
+  }
+
+  function showError(message: string) {
+    setError(message)
+    if (message) {
+      toast.error(message)
+    }
   }
 
   function markGenerateInvalid() {
     setShowInvalid(true)
     if (!preferences.length) {
-      setError("Choose at least one character type before generating a password.")
+      showError("Choose at least one character type before generating a password.")
       return
     }
     if (hashScope === "specific" && !selectedHashTypes.length) {
-      setError(errorMessage("NoHashTypes"))
+      showError(errorMessage("NoHashTypes"))
       return
     }
     if (!selectedLookupSites.length) {
-      setError(errorMessage("NoLookupSites"))
+      showError(errorMessage("NoLookupSites"))
     }
   }
 
@@ -137,7 +323,7 @@ export function GeneratePage() {
     const nextLength = override?.length ?? length
     const nextPreferences = override?.preferences ?? preferences
     const nextMinimums = override?.minimums ?? minimums
-    if (!nextPreferences.length) {
+    if (passwordMode === "random" && !nextPreferences.length) {
       markGenerateInvalid()
       return
     }
@@ -163,11 +349,21 @@ export function GeneratePage() {
     setTriedPasswords([])
 
     const formData = new FormData()
-    nextPreferences.forEach((preference) => formData.append("Passwordpreferences[]", preference))
-    formData.append("PasswordLength", String(nextLength))
-    characterOptions.forEach((option) => {
-      formData.append("PasswordCharactersAmount[]", String(nextPreferences.includes(option) ? nextMinimums[option] : 0))
-    })
+    formData.append("PasswordMode", passwordMode)
+    if (passwordMode === "random") {
+      nextPreferences.forEach((preference) => formData.append("Passwordpreferences[]", preference))
+      formData.append("PasswordLength", String(nextLength))
+      characterOptions.forEach((option) => {
+        formData.append("PasswordCharactersAmount[]", String(nextPreferences.includes(option.id) ? nextMinimums[option.id] : 0))
+      })
+      formData.append("ExcludeAmbiguous", excludeAmbiguous ? "true" : "false")
+    } else {
+      formData.append("WordCount", String(wordCount))
+      formData.append("WordSeparator", wordSeparator)
+      formData.append("CapitalizeWords", capitalizeWords ? "true" : "false")
+      formData.append("IncludeNumber", includeNumber ? "true" : "false")
+    }
+    selectedTargets.forEach((target) => formData.append("RequiredTargets[]", target))
     formData.append("lookupId", lookupId)
     appendLookupSettings(formData, {
       hashScope,
@@ -244,7 +440,7 @@ export function GeneratePage() {
         return
       }
       if (outcome.failed) {
-        setError(errorMessage(outcome.failed.error, outcome.failed.message))
+        showError(errorMessage(outcome.failed.error, outcome.failed.message))
         setStatusTitle(
           outcome.failed.error === "NoSafePasswordFound"
             ? `Stopped after ${attemptLimit} failed passwords`
@@ -253,7 +449,7 @@ export function GeneratePage() {
         return
       }
       if (!outcome.completed) {
-        setError(errorMessage())
+        showError(errorMessage())
         return
       }
       setResult(outcome.completed)
@@ -267,7 +463,7 @@ export function GeneratePage() {
         setStatusSubtitle("This lookup was stopped. You can start another one.")
         return
       }
-      setError(errorMessage())
+      showError(errorMessage())
     } finally {
       clearLookup()
       runningRef.current = false
@@ -296,18 +492,27 @@ export function GeneratePage() {
 
   function exportPassword() {
     if (!result?.password) return
-    const site = label.trim() || "Undefined"
-    const report = includeReport ? `\r\n\r\n${formatPasswordReport(result, result.password)}` : ""
-    const contents = `Label: ${site}\r\nPassword: ${result.password}\r\nPassword Strength: ${result.passwordstrength}${report}`
-    if (saveMode === "txt") {
-      downloadTextFile(labeledFilename(site, "GeneratedPassword"), contents)
-    } else {
-      const reportHtml = includeReport
-        ? `<pre>${escapeHtml(formatPasswordReport(result, result.password))}</pre>`
-        : ""
+    const site = label.trim() || "StablePass"
+    if (saveMode === "print" || exportFormat === "pdf") {
       printHtml(
-        `<p><b>Label:</b> ${escapeHtml(site)}</p><p><b>Password:</b> ${escapeHtml(result.password)}</p><p><b>Strength:</b> ${escapeHtml(result.passwordstrength || "-")}</p>${reportHtml}`
+        buildStyledReportHtml({
+          reportKind: "Generated Password",
+          label: site,
+          password: result.password,
+          strength: result.passwordstrength,
+          leakStatus: "safe",
+          analysis: result.analysis,
+          includeFullReport: includeReport,
+        })
       )
+    } else {
+      const report = includeReport
+        ? result.analysis
+          ? `\r\n\r\n${formatAnalyzeReport(result.analysis, result.password)}`
+          : `\r\n\r\n${formatPasswordReport(result, result.password)}`
+        : ""
+      const contents = `Label: ${site}\r\nPassword: ${result.password}\r\nPassword Strength: ${result.passwordstrength}${report}`
+      downloadTextFile(labeledFilename(site, "GeneratedPassword"), contents)
     }
     setSaveOpen(false)
     setLabel("")
@@ -347,165 +552,73 @@ export function GeneratePage() {
         note="The password is not stored. Sites that time out are skipped. Fast stops at the first match; Complete checks every selected source."
       />
 
-      <Card className="form-widget animate-rise shadow-sm">
-        <CardHeader>
-          <CardTitle>Password generate settings</CardTitle>
-          <CardDescription>
-            Choose the length, character mix, and lookup options, then generate.
-          </CardDescription>
-        </CardHeader>
-        <CardContent className="grid min-w-0 gap-6">
-          <div className="grid gap-3">
-            <Button size="lg" className="h-auto min-h-11 w-full whitespace-normal px-4 py-2 text-base shadow-sm" onClick={applyRecommended}>
-              <SparklesIcon />
-              Use {recommendedSettingsSource.label} recommended settings
-            </Button>
-            <p className="text-sm text-muted-foreground">
-              {recommendedSettingsSource.summary} Recommended settings turn on every character type: 15 characters, with lowercase, uppercase, numbers, and symbols.
-            </p>
-            {result?.passwordstrength && !running ? (
-              <div className="grid gap-2">
-                <p className={`text-sm font-medium ${strengthTone(result.passwordstrength)}`}>{result.passwordstrength}</p>
-                <StrengthReasonList reasons={passwordStrengthReasons(result.password || "")} fromPassword />
-              </div>
-            ) : (
-              <div className="grid gap-1">
-                <p className="text-sm font-medium">Estimated strength</p>
-                <p className={`text-lg font-medium ${strengthTone(previewStrength)}`}>{previewStrength}</p>
-                {preferences.length ? (
-                  <StrengthReasonList reasons={strengthReasons} fromPassword={false} />
-                ) : (
-                  <p className="text-sm text-muted-foreground">missing</p>
-                )}
-              </div>
-            )}
-          </div>
-
-          <div className="grid gap-3">
-            <div className="flex items-center justify-between">
-              <Label htmlFor="length">Length</Label>
-              <span className="text-sm tabular-nums">{length}</span>
-            </div>
-            <Slider
-              id="length"
-              min={8}
-              max={128}
-              step={1}
-              value={[length]}
-              onValueChange={(value) => setLength(value[0] ?? 15)}
-            />
-            <p className="text-sm text-muted-foreground">
-              Longer passwords are harder to reverse. {recommendedSettingsSource.summary}
-            </p>
-          </div>
-
-          <div className="grid gap-3">
-            <Label className={showInvalid && missingTypes ? "field-invalid" : undefined}>Character types</Label>
-            <ToggleGroup
-              type="multiple"
-              value={preferences}
-              onValueChange={(value) => {
-                setPreferences(value as CharacterPreference[])
-                if ((value as CharacterPreference[]).length) {
-                  setShowInvalid(false)
-                }
-              }}
-              className={`flex flex-wrap justify-start gap-2 ${showInvalid && missingTypes ? "rounded-xl ring-2 ring-destructive/50 p-1" : ""}`}
-              variant="outline"
-            >
-              {characterOptions.map((option) => {
-                const selected = preferences.includes(option)
-                return (
-                  <ToggleGroupItem
-                    key={option}
-                    value={option}
-                    className="character-type-toggle rounded-full px-4"
-                    aria-pressed={selected}
-                  >
-                    {selected ? <CheckIcon className="size-3.5" /> : null}
-                    {option}
-                  </ToggleGroupItem>
-                )
-              })}
-            </ToggleGroup>
-          </div>
-
-          <div className="grid min-w-0 gap-3 sm:grid-cols-2">
-            {characterOptions.map((option) => (
-              <div key={option} className="grid min-w-0 gap-1">
-                <Label htmlFor={`min-${option}`}>Minimum {option.toLowerCase()}</Label>
-                <NumberStepper
-                  id={`min-${option}`}
-                  min={0}
-                  max={length}
-                  disabled={!preferences.includes(option)}
-                  increaseLabel={`Increase minimum ${option.toLowerCase()}`}
-                  decreaseLabel={`Decrease minimum ${option.toLowerCase()}`}
-                  value={minimums[option]}
-                  onChange={(value) =>
-                    setMinimums((current) => ({
-                      ...current,
-                      [option]: value,
-                    }))
-                  }
-                />
-              </div>
-            ))}
-          </div>
-
-          <LookupSettings
-            hashTypes={hashTypes}
-            lookupSites={lookupSites}
-            hashScope={hashScope}
-            selectedHashTypes={selectedHashTypes}
-            selectedLookupSites={selectedLookupSites}
-            lookupMode={lookupMode}
-            disabled={running}
-            hashTypesInvalid={showInvalid && missingHashTypes}
-            lookupSitesInvalid={showInvalid && missingLookupSites}
-            onHashScopeChange={(value) => {
-              setHashScope(value)
-              if (value === "specific" && selectedHashTypes.length === 0) {
-                setSelectedHashTypes(commonHashTypes)
-              }
-            }}
-            onSelectedHashTypesChange={setSelectedHashTypes}
-            onSelectedLookupSitesChange={updateSelectedLookupSites}
-            onLookupModeChange={setLookupMode}
-          />
-
-          <div className="grid gap-2">
-            <GuardedAction blocked={!running && (!ready || generateBlocked)} onBlocked={markGenerateInvalid}>
-              <Button
-                type="button"
-                size="lg"
-                className="h-11 w-full text-base disabled:pointer-events-none disabled:cursor-not-allowed"
-                onClick={() => generate()}
-                disabled={running || !ready || generateBlocked}
-              >
-                <SparklesIcon />
-                {running ? "Generating…" : "Generate password"}
-              </Button>
-            </GuardedAction>
-            {running ? (
-              <Button type="button" variant="outline" size="lg" className="h-11 w-full text-base" onClick={stopGenerate}>
-                <SquareIcon />
-                Stop
-              </Button>
-            ) : null}
-          </div>
-        </CardContent>
-      </Card>
-
       <Card className="animate-rise shadow-sm">
         <CardHeader>
-          <CardTitle>Your password</CardTitle>
+          <CardTitle>Generated Password</CardTitle>
           <CardDescription>Copy it into a password manager. Nothing is stored on the server.</CardDescription>
         </CardHeader>
         <CardContent className="grid gap-4">
-          <div className="rounded-2xl bg-muted px-4 py-5 font-mono text-lg break-all">
-            {running ? "Pending check" : result?.password || "Your generated password will appear here."}
+          <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+            <div className="relative min-w-0 flex-1">
+              <Input
+                readOnly
+                value={running ? "Pending check" : result?.password || ""}
+                placeholder="Your generated password will appear here."
+                aria-label="Generated password"
+                className={`h-11 w-full pr-10 font-mono text-base ${result?.password && !running && !passwordVisible ? "password-mask" : ""}`}
+              />
+              <button
+                type="button"
+                onClick={() => setPasswordVisible((current) => !current)}
+                aria-label={passwordVisible ? "Hide password" : "Show password"}
+                className="absolute top-1/2 right-2.5 -translate-y-1/2 rounded-md p-1.5 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+              >
+                {passwordVisible ? <EyeIcon className="size-4" /> : <EyeOffIcon className="size-4" />}
+              </button>
+            </div>
+            <div className="flex shrink-0 gap-2">
+              <GuardedAction blocked={!running && (!ready || generateBlocked)} onBlocked={markGenerateInvalid}>
+                <Button
+                  type="button"
+                  size="lg"
+                  className="h-11 w-full px-5 text-base sm:w-auto disabled:pointer-events-none disabled:cursor-not-allowed"
+                  onClick={() => generate()}
+                  disabled={running || !ready || generateBlocked}
+                >
+                  <SparklesIcon />
+                  {running ? "Generating…" : "Generate password"}
+                </Button>
+              </GuardedAction>
+              {running ? (
+                <Button type="button" variant="outline" size="lg" className="h-11 px-4 text-base" onClick={stopGenerate}>
+                  <SquareIcon />
+                  Stop
+                </Button>
+              ) : null}
+              <Button
+                type="button"
+                variant="outline"
+                size="lg"
+                className="h-11 px-4 text-base"
+                disabled={!result?.password || running}
+                onClick={() =>
+                  navigate("/analyse", {
+                    state: { password: result?.password, analysis: result?.analysis },
+                  })
+                }
+              >
+                <ShieldCheckIcon />
+                Analyse
+              </Button>
+            </div>
           </div>
+          {error ? (
+            <Alert variant="destructive">
+              <ShieldAlertIcon />
+              <AlertTitle>{error.includes(`${attemptLimit} passwords`) ? "Password settings are too weak" : "Could not finish"}</AlertTitle>
+              <AlertDescription>{error}</AlertDescription>
+            </Alert>
+          ) : null}
           {result?.password && !running ? (
             <div className="grid gap-3">
               <Alert variant="success">
@@ -544,45 +657,481 @@ export function GeneratePage() {
               setSaveOpen(true)
             }}
           />
+
+          <div className="rounded-xl border bg-muted/20">
+            <button
+              type="button"
+              onClick={() => setProgressOpen((current) => !current)}
+              className="grid w-full gap-2 px-4 py-3 text-left transition-colors hover:bg-muted/40"
+            >
+              <div className="flex items-center justify-between gap-3">
+                <div className="min-w-0">
+                  <p className="text-sm font-medium">
+                    {running || lines.length > 0 || triedPasswords.length > 0 ? statusTitle : "Lookup progress"}
+                  </p>
+                  <p className="truncate text-xs text-muted-foreground">
+                    {running || lines.length > 0 || triedPasswords.length > 0
+                      ? statusSubtitle
+                      : "Site checks and tried passwords run here when you generate a password."}
+                  </p>
+                </div>
+                <div className="flex shrink-0 items-center gap-2">
+                  {running || lines.length > 0 || triedPasswords.length > 0 ? (
+                    <span className="text-xs tabular-nums text-muted-foreground">{Math.round(progress)}%</span>
+                  ) : null}
+                  {progressOpen ? (
+                    <ChevronUpIcon className="size-4 text-muted-foreground" />
+                  ) : (
+                    <ChevronDownIcon className="size-4 text-muted-foreground" />
+                  )}
+                </div>
+              </div>
+              {running || lines.length > 0 || triedPasswords.length > 0 ? (
+                <Progress value={progress} className="h-1.5" />
+              ) : null}
+            </button>
+            {progressOpen ? (
+              <div className="border-t p-3">
+                {running || lines.length > 0 || triedPasswords.length > 0 ? (
+                  <StatusPane
+                    visible
+                    title={statusTitle}
+                    subtitle={statusSubtitle}
+                    progress={progress}
+                    lines={lines}
+                    action={
+                      running ? (
+                        <Button type="button" variant="outline" className="w-full" onClick={stopGenerate}>
+                          <SquareIcon />
+                          Stop
+                        </Button>
+                      ) : null
+                    }
+                  >
+                    <TriedPasswords attempts={triedPasswords} limit={attemptLimit} visible={running || triedPasswords.length > 0} embedded />
+                  </StatusPane>
+                ) : (
+                  <p className="text-sm text-muted-foreground">
+                    Click Generate password above to watch live rainbow-table checks and tried candidates here.
+                  </p>
+                )}
+              </div>
+            ) : null}
+          </div>
+
+          <div className="grid gap-6 border-t pt-6">
+            <div>
+              <h2 className="text-base font-semibold">Password generate settings</h2>
+              <p className="text-sm text-muted-foreground">
+                Choose a preset or switch to Custom to adjust style, length, character mix, compliance targets, and lookup options.
+              </p>
+            </div>
+          <div className="grid gap-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <Label>Quick presets</Label>
+              <span className="text-xs text-muted-foreground">
+                {isCustom
+                  ? "Custom mode active — edit any section below."
+                  : "Preset locked — choose Custom to edit individual sections."}
+              </span>
+            </div>
+            <div className="grid gap-2 sm:grid-cols-2">
+              {PRESETS.map((preset) => {
+                const active = activePreset === preset.id
+                return (
+                  <button
+                    key={preset.id}
+                    type="button"
+                    onClick={() => applyPreset(preset.id)}
+                    className={`grid gap-2 rounded-xl border p-3.5 text-left transition-colors ${
+                      active
+                        ? "border-primary bg-primary/10 ring-1 ring-primary"
+                        : "bg-card hover:bg-muted/50"
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-sm font-medium">{preset.title}</span>
+                      <Badge variant={active ? "default" : "secondary"} className="text-[11px]">
+                        {preset.badge}
+                      </Badge>
+                    </div>
+                    <span className="text-xs text-muted-foreground">{preset.subtitle}</span>
+                    <span className="w-fit rounded-md bg-muted px-2 py-0.5 font-mono text-xs text-foreground">
+                      e.g. {preset.example}
+                    </span>
+                  </button>
+                )
+              })}
+            </div>
+            {result?.passwordstrength && !running ? (
+              <div className="grid gap-2 pt-1">
+                <p className={`text-sm font-medium ${strengthTone(result.passwordstrength)}`}>{result.passwordstrength}</p>
+                <StrengthReasonList reasons={passwordStrengthReasons(result.password || "")} fromPassword />
+              </div>
+            ) : (
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border bg-muted/30 px-3 py-2">
+                <span className="text-xs font-medium text-muted-foreground">Estimated strength</span>
+                <span className={`text-sm font-medium ${strengthTone(previewStrength)}`}>{previewStrength}</span>
+              </div>
+            )}
+          </div>
+
+          <div className="grid gap-2">
+            {!isCustom ? (
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-dashed bg-muted/20 px-3 py-2 text-xs text-muted-foreground">
+                <span>Settings below are locked to the selected preset (you can still expand them to view).</span>
+                <Button type="button" variant="link" size="sm" className="h-auto p-0 text-xs" onClick={() => applyPreset("custom")}>
+                  Switch to Custom to edit
+                </Button>
+              </div>
+            ) : null}
+
+            {/* 1. Password style */}
+            <div className={`rounded-xl border ${!isCustom ? "opacity-85" : ""}`}>
+              <button
+                type="button"
+                onClick={() => toggleSection("style")}
+                className="flex w-full items-center justify-between gap-3 px-4 py-3 text-left transition-colors hover:bg-muted/40"
+              >
+                <div className="min-w-0">
+                  <p className="text-sm font-medium">Password style</p>
+                  <p className="text-xs text-muted-foreground">Super Secure random, Memorable passphrase, or Pronounceable</p>
+                </div>
+                <div className="flex items-center gap-2">
+                  <Badge variant="outline" className="shrink-0">
+                    {passwordMode === "random"
+                      ? "Super Secure"
+                      : passwordMode === "memorable"
+                        ? `Memorable · ${wordCount} words`
+                        : `Pronounceable · ${wordCount}`}
+                  </Badge>
+                  {openSections.style ? <ChevronUpIcon className="size-4 text-muted-foreground" /> : <ChevronDownIcon className="size-4 text-muted-foreground" />}
+                </div>
+              </button>
+              {openSections.style ? (
+                <div className={`grid gap-4 border-t p-4 ${settingsLocked ? "pointer-events-none opacity-65" : ""}`}>
+                  <div className="grid gap-2 sm:grid-cols-3">
+                    {PASSWORD_MODES.map((mode) => {
+                      const active = passwordMode === mode.id
+                      return (
+                        <button
+                          key={mode.id}
+                          type="button"
+                          disabled={settingsLocked}
+                          onClick={() => {
+                            setPasswordMode(mode.id)
+                            setShowInvalid(false)
+                            setError("")
+                          }}
+                          className={`grid gap-1.5 rounded-xl border p-3 text-left transition-colors ${
+                            active
+                              ? "border-primary bg-primary/10 ring-1 ring-primary"
+                              : "bg-card hover:bg-muted/50"
+                          }`}
+                        >
+                          <span className="text-sm font-medium">{mode.title}</span>
+                          <span className="text-xs text-muted-foreground">{mode.subtitle}</span>
+                          <span className="w-fit rounded-md bg-muted px-2 py-0.5 font-mono text-[11px] text-foreground break-all">
+                            {mode.example}
+                          </span>
+                        </button>
+                      )
+                    })}
+                  </div>
+
+                  {passwordMode !== "random" ? (
+                    <div className="grid gap-4 rounded-xl border bg-muted/20 p-4">
+                      <div className="grid gap-2">
+                        <div className="flex items-center justify-between">
+                          <Label htmlFor="word-count">
+                            {passwordMode === "memorable" ? "Number of words" : "Number of syllables"}
+                          </Label>
+                          <span className="text-sm tabular-nums">{wordCount}</span>
+                        </div>
+                        <Slider
+                          id="word-count"
+                          min={3}
+                          max={7}
+                          step={1}
+                          disabled={settingsLocked}
+                          value={[wordCount]}
+                          onValueChange={(value) => setWordCount(value[0] ?? 4)}
+                        />
+                        <p className="text-xs text-muted-foreground">
+                          {passwordMode === "memorable"
+                            ? "4+ unrelated random words easily clear NIST, OWASP, CISA, and NCSC length guidance."
+                            : "4+ random non-dictionary syllables are easy to pronounce and avoid all dictionary attacks."}
+                        </p>
+                      </div>
+
+                      <div className="grid gap-2">
+                        <Label>Separator</Label>
+                        <div className="flex flex-wrap gap-2">
+                          {SEPARATOR_OPTIONS.map((sep) => (
+                            <Button
+                              key={sep.id}
+                              type="button"
+                              size="sm"
+                              disabled={settingsLocked}
+                              variant={wordSeparator === sep.id ? "default" : "outline"}
+                              onClick={() => setWordSeparator(sep.id)}
+                            >
+                              {sep.label}
+                            </Button>
+                          ))}
+                        </div>
+                      </div>
+
+                      <div className="flex flex-wrap gap-5 pt-1">
+                        <label className="flex cursor-pointer items-center gap-2 text-sm">
+                          <Checkbox
+                            disabled={settingsLocked}
+                            checked={capitalizeWords}
+                            onCheckedChange={(checked) => setCapitalizeWords(checked === true)}
+                          />
+                          <span>Capitalise words</span>
+                        </label>
+                        <label className="flex cursor-pointer items-center gap-2 text-sm">
+                          <Checkbox
+                            disabled={settingsLocked}
+                            checked={includeNumber}
+                            onCheckedChange={(checked) => setIncludeNumber(checked === true)}
+                          />
+                          <span>Include a random number in the middle</span>
+                        </label>
+                      </div>
+                    </div>
+                  ) : null}
+                </div>
+              ) : null}
+            </div>
+
+            {/* 2. Customise length (Super Secure mode) */}
+            {passwordMode === "random" ? (
+              <div className={`rounded-xl border ${!isCustom ? "opacity-85" : ""}`}>
+                <button
+                  type="button"
+                  onClick={() => toggleSection("length")}
+                  className="flex w-full items-center justify-between gap-3 px-4 py-3 text-left transition-colors hover:bg-muted/40"
+                >
+                  <div className="min-w-0">
+                    <p className="text-sm font-medium">Customise length</p>
+                    <p className="text-xs text-muted-foreground">8–128 characters (16+ recommended for all standards)</p>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <Badge variant="outline" className="shrink-0 tabular-nums">
+                      {length} chars
+                    </Badge>
+                    {openSections.length ? <ChevronUpIcon className="size-4 text-muted-foreground" /> : <ChevronDownIcon className="size-4 text-muted-foreground" />}
+                  </div>
+                </button>
+                {openSections.length ? (
+                  <div className={`grid gap-3 border-t p-4 ${settingsLocked ? "pointer-events-none opacity-65" : ""}`}>
+                    <div className="flex items-center justify-between">
+                      <Label htmlFor="length">Length</Label>
+                      <span className="text-sm tabular-nums">{length}</span>
+                    </div>
+                    <Slider
+                      id="length"
+                      min={8}
+                      max={128}
+                      step={1}
+                      disabled={settingsLocked}
+                      value={[length]}
+                      onValueChange={(value) => setLength(value[0] ?? 16)}
+                    />
+                    <p className="text-xs text-muted-foreground">
+                      Longer passwords are harder to reverse. {recommendedSettingsSource.summary}
+                    </p>
+                  </div>
+                ) : null}
+              </div>
+            ) : null}
+
+            {/* 3. Customise character types & minimums (Super Secure mode) */}
+            {passwordMode === "random" ? (
+              <div className={`rounded-xl border ${showInvalid && missingTypes ? "ring-2 ring-destructive/50" : ""} ${!isCustom ? "opacity-85" : ""}`}>
+                <button
+                  type="button"
+                  onClick={() => toggleSection("characters")}
+                  className="flex w-full items-center justify-between gap-3 px-4 py-3 text-left transition-colors hover:bg-muted/40"
+                >
+                  <div className="min-w-0">
+                    <p className={`text-sm font-medium ${showInvalid && missingTypes ? "field-invalid" : ""}`}>
+                      Customise character types &amp; minimums
+                    </p>
+                    <p className="text-xs text-muted-foreground">Lowercase, Uppercase, Symbols, Numbers &amp; ambiguous filter</p>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <Badge variant={missingTypes ? "destructive" : "outline"} className="shrink-0">
+                      {preferences.length}/4 types
+                    </Badge>
+                    {openSections.characters ? <ChevronUpIcon className="size-4 text-muted-foreground" /> : <ChevronDownIcon className="size-4 text-muted-foreground" />}
+                  </div>
+                </button>
+                {openSections.characters ? (
+                  <div className={`grid gap-3 border-t p-4 ${settingsLocked ? "pointer-events-none opacity-65" : ""}`}>
+                    <div className="grid min-w-0 gap-3 sm:grid-cols-2">
+                      {characterOptions.map((option) => {
+                        const enabled = preferences.includes(option.id)
+                        return (
+                          <div
+                            key={option.id}
+                            className={`grid min-w-0 gap-2.5 rounded-xl border p-3 transition-colors ${
+                              enabled ? "bg-card" : "bg-muted/30 opacity-75"
+                            }`}
+                          >
+                            <label className="flex cursor-pointer items-center justify-between gap-2">
+                              <span className="flex items-center gap-2 text-sm font-medium">
+                                <Checkbox
+                                  disabled={settingsLocked}
+                                  checked={enabled}
+                                  onCheckedChange={(checked) => toggleCharacterType(option.id, checked === true)}
+                                  aria-label={`Include ${option.label}`}
+                                />
+                                <span>
+                                  {option.label}{" "}
+                                  <span className="font-mono text-xs font-normal text-muted-foreground">
+                                    ({option.example})
+                                  </span>
+                                </span>
+                              </span>
+                              <span className="text-xs text-muted-foreground">Min</span>
+                            </label>
+                            <NumberStepper
+                              id={`min-${option.id}`}
+                              min={0}
+                              max={length}
+                              disabled={settingsLocked || !enabled}
+                              increaseLabel={`Increase minimum ${option.label.toLowerCase()}`}
+                              decreaseLabel={`Decrease minimum ${option.label.toLowerCase()}`}
+                              value={minimums[option.id]}
+                              onChange={(value) =>
+                                setMinimums((current) => ({
+                                  ...current,
+                                  [option.id]: value,
+                                }))
+                              }
+                            />
+                          </div>
+                        )
+                      })}
+                    </div>
+                    <label className="flex cursor-pointer items-center gap-2 text-sm text-muted-foreground">
+                      <Checkbox
+                        disabled={settingsLocked}
+                        checked={excludeAmbiguous}
+                        onCheckedChange={(checked) => setExcludeAmbiguous(checked === true)}
+                      />
+                      <span>
+                        Exclude ambiguous characters (<span className="font-mono text-xs">0/O, 1/l/I, |</span>)
+                      </span>
+                    </label>
+                  </div>
+                ) : null}
+              </div>
+            ) : null}
+
+            {/* 4. Compliance & quality targets */}
+            <div className={`rounded-xl border ${!isCustom ? "opacity-85" : ""}`}>
+              <button
+                type="button"
+                onClick={() => toggleSection("compliance")}
+                className="flex w-full items-center justify-between gap-3 px-4 py-3 text-left transition-colors hover:bg-muted/40"
+              >
+                <div className="min-w-0">
+                  <p className="text-sm font-medium">Compliance &amp; quality targets</p>
+                  <p className="text-xs text-muted-foreground">Choose which standards, pattern checks &amp; guessing-time goals to enforce</p>
+                </div>
+                <div className="flex items-center gap-2">
+                  <Badge variant="outline" className="shrink-0">
+                    {selectedTargets.length}/{COMPLIANCE_TARGETS.length} targets
+                  </Badge>
+                  {openSections.compliance ? <ChevronUpIcon className="size-4 text-muted-foreground" /> : <ChevronDownIcon className="size-4 text-muted-foreground" />}
+                </div>
+              </button>
+              {openSections.compliance ? (
+                <div className={`grid gap-2 border-t p-4 sm:grid-cols-2 ${settingsLocked ? "pointer-events-none opacity-65" : ""}`}>
+                  {COMPLIANCE_TARGETS.map((target) => {
+                    const checked = selectedTargets.includes(target.id)
+                    return (
+                      <label
+                        key={target.id}
+                        className={`flex cursor-pointer items-start gap-2.5 rounded-xl border p-3 transition-colors ${
+                          checked ? "border-emerald-600/30 bg-emerald-500/5" : "bg-card hover:bg-muted/40"
+                        }`}
+                      >
+                        <Checkbox
+                          disabled={settingsLocked}
+                          checked={checked}
+                          onCheckedChange={(value) => toggleTarget(target.id, value === true)}
+                          className="mt-0.5"
+                        />
+                        <span className="min-w-0">
+                          <span className="block text-sm font-medium">{target.label}</span>
+                          <span className="block text-xs text-muted-foreground">{target.detail}</span>
+                        </span>
+                      </label>
+                    )
+                  })}
+                </div>
+              ) : null}
+            </div>
+
+            {/* 5. Customise rainbow-table search & hash types */}
+            <div className={`rounded-xl border ${showInvalid && (missingHashTypes || missingLookupSites) ? "ring-2 ring-destructive/50" : ""} ${!isCustom ? "opacity-85" : ""}`}>
+              <button
+                type="button"
+                onClick={() => toggleSection("lookup")}
+                className="flex w-full items-center justify-between gap-3 px-4 py-3 text-left transition-colors hover:bg-muted/40"
+              >
+                <div className="min-w-0">
+                  <p className="text-sm font-medium">Customise rainbow-table search &amp; hash types</p>
+                  <p className="text-xs text-muted-foreground">Choose hash algorithms, public lookup sources, and Fast vs Complete mode</p>
+                </div>
+                <div className="flex items-center gap-2">
+                  <Badge variant={missingHashTypes || missingLookupSites ? "destructive" : "outline"} className="shrink-0">
+                    {hashScope === "common" ? "Common" : hashScope === "all" ? "All" : `${selectedHashTypes.length} hashes`} · {selectedLookupSites.length}/{lookupSites.length} sites
+                  </Badge>
+                  {openSections.lookup ? <ChevronUpIcon className="size-4 text-muted-foreground" /> : <ChevronDownIcon className="size-4 text-muted-foreground" />}
+                </div>
+              </button>
+              {openSections.lookup ? (
+                <div className={`border-t p-4 ${settingsLocked ? "pointer-events-none opacity-65" : ""}`}>
+                  <LookupSettings
+                    hashTypes={hashTypes}
+                    lookupSites={lookupSites}
+                    hashScope={hashScope}
+                    selectedHashTypes={selectedHashTypes}
+                    selectedLookupSites={selectedLookupSites}
+                    lookupMode={lookupMode}
+                    disabled={settingsLocked}
+                    hashTypesInvalid={showInvalid && missingHashTypes}
+                    lookupSitesInvalid={showInvalid && missingLookupSites}
+                    onHashScopeChange={(value) => {
+                      setHashScope(value)
+                      if (value === "specific" && selectedHashTypes.length === 0) {
+                        setSelectedHashTypes(commonHashTypes)
+                      }
+                    }}
+                    onSelectedHashTypesChange={setSelectedHashTypes}
+                    onSelectedLookupSitesChange={updateSelectedLookupSites}
+                    onLookupModeChange={setLookupMode}
+                  />
+                </div>
+              ) : null}
+            </div>
+          </div>
+          </div>
         </CardContent>
       </Card>
-      {error ? (
-        <Alert variant="destructive">
-          <AlertTitle>{error.includes(`${attemptLimit} passwords`) ? "Password settings are too weak" : "Could not finish"}</AlertTitle>
-          <AlertDescription>{error}</AlertDescription>
-        </Alert>
-      ) : null}
-      <StatusPane
-        visible={running || lines.length > 0 || triedPasswords.length > 0}
-        title={statusTitle}
-        subtitle={statusSubtitle}
-        progress={progress}
-        lines={lines}
-        action={
-          running ? (
-            <Button type="button" variant="outline" className="w-full" onClick={stopGenerate}>
-              <SquareIcon />
-              Stop
-            </Button>
-          ) : null
-        }
-      >
-        <TriedPasswords attempts={triedPasswords} limit={attemptLimit} visible={running || triedPasswords.length > 0} embedded />
-      </StatusPane>
-      {!(running || lines.length > 0 || triedPasswords.length > 0) ? (
-        <Card className="animate-rise shadow-sm">
-          <CardHeader>
-            <CardTitle>Lookup progress</CardTitle>
-            <CardDescription>Status, site checks, and tried passwords appear here while Generate is running.</CardDescription>
-          </CardHeader>
-        </Card>
-      ) : null}
-      <PasswordReport result={result} plaintext={result?.password} />
 
       <SavePrintDialog
         open={saveOpen}
         onOpenChange={setSaveOpen}
         mode={saveMode}
+        format={exportFormat}
+        onFormatChange={setExportFormat}
         label={label}
         onLabelChange={setLabel}
         includeReport={includeReport}

@@ -1,20 +1,22 @@
 import { useRef, useState } from "react"
-import { useLocation } from "react-router-dom"
-import { EyeIcon, EyeOffIcon, SearchIcon, ShieldAlertIcon, ShieldCheckIcon, SquareIcon } from "lucide-react"
+import { useLocation, useNavigate } from "react-router-dom"
+import { ChevronDownIcon, ChevronUpIcon, EyeIcon, EyeOffIcon, SearchIcon, ShieldAlertIcon, ShieldCheckIcon, SquareIcon } from "lucide-react"
 import { toast } from "sonner"
 
 import { GuardedAction } from "@/components/guarded-action"
 import { HowThisWorks } from "@/components/how-this-works"
 import { LookupSettings } from "@/components/lookup-settings"
-import { formatPasswordReport, PasswordReport } from "@/components/password-report"
+import { formatPasswordReport } from "@/components/password-report"
 import { ResultActions } from "@/components/result-actions"
-import { SavePrintDialog } from "@/components/save-print-dialog"
+import { SavePrintDialog, type ExportFormat } from "@/components/save-print-dialog"
 import { StatusPane, type StatusLine } from "@/components/status-pane"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
+import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
+import { Progress } from "@/components/ui/progress"
 import {
   appendLookupSettings,
   errorMessage,
@@ -25,7 +27,8 @@ import {
   type StreamEvent,
 } from "@/lib/api"
 import { useBootstrap } from "@/lib/bootstrap"
-import { downloadTextFile, escapeHtml, labeledFilename, printHtml } from "@/lib/export-result"
+import { formatAnalyzeReport } from "@/lib/analyze-report"
+import { buildStyledReportHtml, downloadTextFile, labeledFilename, printHtml } from "@/lib/export-result"
 import { useLookupSession } from "@/lib/lookup-session"
 import { readStoredLookupSites, storeLookupSites } from "@/lib/lookup-sites"
 import { formatLookupSourceList, publicLookupSourceNames } from "@/lib/lookup-sources"
@@ -35,12 +38,13 @@ export function CheckPage() {
   const { hashTypes, lookupSites, ready } = useBootstrap()
   const { startLookup, stopLookup, clearLookup } = useLookupSession()
   const location = useLocation()
+  const navigate = useNavigate()
   const prefilledPassword = typeof (location.state as { password?: string } | null)?.password === "string"
     ? (location.state as { password: string }).password
     : ""
   const commonHashTypes = hashTypes.filter((item) => item.common).map((item) => item.id)
   const [password, setPassword] = useState(prefilledPassword)
-  const [visible, setVisible] = useState(true)
+  const [visible, setVisible] = useState(false)
   const [hashScope, setHashScope] = useState<HashScope>("common")
   const [selectedHashTypes, setSelectedHashTypes] = useState<string[]>([])
   const [lookupMode, setLookupMode] = useState<LookupMode>("strict")
@@ -57,27 +61,37 @@ export function CheckPage() {
   const [result, setResult] = useState<StreamEvent | null>(null)
   const [error, setError] = useState("")
   const [showInvalid, setShowInvalid] = useState(false)
+  const [lookupOptionsOpen, setLookupOptionsOpen] = useState(false)
+  const [progressOpen, setProgressOpen] = useState(false)
   const [saveOpen, setSaveOpen] = useState(false)
   const [saveMode, setSaveMode] = useState<"txt" | "print">("txt")
+  const [exportFormat, setExportFormat] = useState<ExportFormat>("pdf")
   const [label, setLabel] = useState("")
-  const [includeReport, setIncludeReport] = useState(false)
+  const [includeReport, setIncludeReport] = useState(true)
   const missingPassword = !password
   const missingHashTypes = hashScope === "specific" && selectedHashTypes.length === 0
   const missingLookupSites = selectedLookupSites.length === 0
   const checkBlocked = missingPassword || missingHashTypes || missingLookupSites
 
+  function showError(message: string) {
+    setError(message)
+    if (message) {
+      toast.error(message)
+    }
+  }
+
   function markCheckInvalid() {
     setShowInvalid(true)
     if (!password) {
-      setError(errorMessage("NoPasswordEntered"))
+      showError(errorMessage("NoPasswordEntered"))
       return
     }
     if (hashScope === "specific" && !selectedHashTypes.length) {
-      setError(errorMessage("NoHashTypes"))
+      showError(errorMessage("NoHashTypes"))
       return
     }
     if (!selectedLookupSites.length) {
-      setError(errorMessage("NoLookupSites"))
+      showError(errorMessage("NoLookupSites"))
     }
   }
 
@@ -151,11 +165,11 @@ export function CheckPage() {
         return
       }
       if (outcome.failed) {
-        setError(errorMessage(outcome.failed.error, outcome.failed.message))
+        showError(errorMessage(outcome.failed.error, outcome.failed.message))
         return
       }
       if (!outcome.completed) {
-        setError(errorMessage())
+        showError(errorMessage())
         return
       }
       setResult(outcome.completed)
@@ -172,7 +186,7 @@ export function CheckPage() {
         setStatusSubtitle("This lookup was stopped. You can start another one.")
         return
       }
-      setError(errorMessage())
+      showError(errorMessage())
     } finally {
       clearLookup()
       setRunning(false)
@@ -199,17 +213,29 @@ export function CheckPage() {
 
   function exportPassword() {
     if (!result || !password) return
-    const site = label.trim() || "Undefined"
-    const status = result.passwordstatus === "Cracked" ? "Unsafe: found online" : "No match found"
-    const report = includeReport ? `\r\n\r\n${formatPasswordReport(result, password)}` : ""
-    const contents = `Label: ${site}\r\nPassword: ${password}\r\nCheck result: ${status}\r\nPassword Strength: ${result.passwordstrength || "-"}${report}`
-    if (saveMode === "txt") {
-      downloadTextFile(labeledFilename(site, "CheckedPassword"), contents)
-    } else {
-      const reportHtml = includeReport ? `<pre>${escapeHtml(formatPasswordReport(result, password))}</pre>` : ""
+    const site = label.trim() || "StablePass"
+    if (saveMode === "print" || exportFormat === "pdf") {
       printHtml(
-        `<p><b>Label:</b> ${escapeHtml(site)}</p><p><b>Password:</b> ${escapeHtml(password)}</p><p><b>Check result:</b> ${escapeHtml(status)}</p><p><b>Strength:</b> ${escapeHtml(result.passwordstrength || "-")}</p>${reportHtml}`
+        buildStyledReportHtml({
+          reportKind: "Password Leak Check",
+          label: site,
+          password,
+          strength: result.passwordstrength,
+          leakStatus: result.passwordstatus === "Cracked" ? "cracked" : "safe",
+          leakMatches: result.matches || result.lookup?.matches || [],
+          analysis: result.analysis,
+          includeFullReport: includeReport,
+        })
       )
+    } else {
+      const status = result.passwordstatus === "Cracked" ? "Unsafe: found online" : "No match found"
+      const report = includeReport
+        ? result.analysis
+          ? `\r\n\r\n${formatAnalyzeReport(result.analysis, password)}`
+          : `\r\n\r\n${formatPasswordReport(result, password)}`
+        : ""
+      const contents = `Label: ${site}\r\nPassword: ${password}\r\nCheck result: ${status}\r\nPassword Strength: ${result.passwordstrength || "-"}${report}`
+      downloadTextFile(labeledFilename(site, "CheckedPassword"), contents)
     }
     setSaveOpen(false)
     setLabel("")
@@ -242,116 +268,100 @@ export function CheckPage() {
         note="The password is not stored. Sites that time out are skipped. Fast stops at the first match; Complete checks every selected source."
       />
 
-      <Card className="form-widget animate-rise shadow-sm">
+      <Card className="animate-rise shadow-sm">
         <CardHeader>
           <CardTitle>Check a password</CardTitle>
-          <CardDescription>The password is hashed for this check and is not stored.</CardDescription>
+          <CardDescription>
+            The password is hashed for this check and is not stored. Fast stops at the first leak; Complete checks every selected source.
+          </CardDescription>
         </CardHeader>
-        <CardContent className="grid gap-6">
+        <CardContent className="grid gap-5">
           <div className="grid gap-2">
             <Label htmlFor="check-secret" className={showInvalid && missingPassword ? "field-invalid" : undefined}>
               Password
             </Label>
-            <div className="flex gap-2">
-              <Input
-                id="check-secret"
-                name="stablepass-check-secret"
-                type="text"
-                value={password}
-                onChange={(event) => {
-                  setPassword(event.target.value)
-                  if (event.target.value) {
-                    setShowInvalid(false)
-                    if (error === errorMessage("NoPasswordEntered")) {
-                      setError("")
+            <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+              <div className="relative min-w-0 flex-1">
+                <Input
+                  id="check-secret"
+                  name="stablepass-check-secret"
+                  type="text"
+                  value={password}
+                  onChange={(event) => {
+                    setPassword(event.target.value)
+                    if (event.target.value) {
+                      setShowInvalid(false)
+                      if (error === errorMessage("NoPasswordEntered")) {
+                        setError("")
+                      }
                     }
+                  }}
+                  placeholder="Enter the password to check"
+                  autoComplete="off"
+                  autoCorrect="off"
+                  autoCapitalize="off"
+                  spellCheck={false}
+                  data-lpignore="true"
+                  data-1p-ignore="true"
+                  data-form-type="other"
+                  aria-invalid={showInvalid && missingPassword}
+                  className={`h-11 w-full pr-10 font-mono text-base ${visible ? "" : "password-mask"} ${showInvalid && missingPassword ? "field-invalid-input" : ""}`}
+                />
+                <button
+                  type="button"
+                  onClick={() => setVisible((current) => !current)}
+                  aria-label={visible ? "Hide password" : "Show password"}
+                  className="absolute top-1/2 right-2.5 -translate-y-1/2 rounded-md p-1.5 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                >
+                  {visible ? <EyeIcon className="size-4" /> : <EyeOffIcon className="size-4" />}
+                </button>
+              </div>
+              <div className="flex shrink-0 gap-2">
+                <GuardedAction blocked={!running && (!ready || checkBlocked)} onBlocked={markCheckInvalid}>
+                  <Button
+                    type="button"
+                    size="lg"
+                    className="h-11 w-full px-5 text-base sm:w-auto disabled:pointer-events-none disabled:cursor-not-allowed"
+                    onClick={checkPassword}
+                    disabled={running || !ready || checkBlocked}
+                  >
+                    <SearchIcon />
+                    {running ? "Checking…" : "Check password"}
+                  </Button>
+                </GuardedAction>
+                {running ? (
+                  <Button type="button" variant="outline" size="lg" className="h-11 px-4 text-base" onClick={stopCheck}>
+                    <SquareIcon />
+                    Stop
+                  </Button>
+                ) : null}
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="lg"
+                  className="h-11 px-4 text-base"
+                  disabled={!password || running}
+                  onClick={() =>
+                    navigate("/analyse", {
+                      state: { password, analysis: result?.analysis },
+                    })
                   }
-                }}
-                placeholder="Enter the password to check"
-                autoComplete="off"
-                autoCorrect="off"
-                autoCapitalize="off"
-                spellCheck={false}
-                data-lpignore="true"
-                data-1p-ignore="true"
-                data-form-type="other"
-                aria-invalid={showInvalid && missingPassword}
-                className={`${visible ? "" : "password-mask"} ${showInvalid && missingPassword ? "field-invalid-input" : ""}`}
-              />
-              <Button type="button" variant="outline" size="icon" onClick={() => setVisible((current) => !current)} aria-label={visible ? "Hide password" : "Show password"}>
-                {visible ? <EyeIcon /> : <EyeOffIcon />}
-              </Button>
+                >
+                  <ShieldCheckIcon />
+                  Analyse
+                </Button>
+              </div>
             </div>
           </div>
 
-          <LookupSettings
-            hashTypes={hashTypes}
-            lookupSites={lookupSites}
-            hashScope={hashScope}
-            selectedHashTypes={selectedHashTypes}
-            selectedLookupSites={selectedLookupSites}
-            lookupMode={lookupMode}
-            disabled={running}
-            hashTypesInvalid={showInvalid && missingHashTypes}
-            lookupSitesInvalid={showInvalid && missingLookupSites}
-            onHashScopeChange={(value) => {
-              setHashScope(value)
-              if (value === "specific" && selectedHashTypes.length === 0) {
-                setSelectedHashTypes(commonHashTypes)
-              }
-            }}
-            onSelectedHashTypesChange={setSelectedHashTypes}
-            onSelectedLookupSitesChange={updateSelectedLookupSites}
-            onLookupModeChange={setLookupMode}
-          />
+          {error ? (
+            <Alert variant="destructive">
+              <ShieldAlertIcon />
+              <AlertTitle>Could not finish</AlertTitle>
+              <AlertDescription>{error}</AlertDescription>
+            </Alert>
+          ) : null}
 
-          <div className="grid gap-2">
-            <GuardedAction blocked={!running && (!ready || checkBlocked)} onBlocked={markCheckInvalid}>
-              <Button
-                type="button"
-                size="lg"
-                className="h-11 w-full text-base disabled:pointer-events-none disabled:cursor-not-allowed"
-                onClick={checkPassword}
-                disabled={running || !ready || checkBlocked}
-              >
-                <SearchIcon />
-                {running ? "Checking…" : "Check password"}
-              </Button>
-            </GuardedAction>
-            {running ? (
-              <Button type="button" variant="outline" size="lg" className="h-11 w-full text-base" onClick={stopCheck}>
-                <SquareIcon />
-                Stop
-              </Button>
-            ) : null}
-          </div>
-        </CardContent>
-      </Card>
-
-      <Card className="animate-rise shadow-sm">
-        <CardHeader>
-          <CardTitle>Check result</CardTitle>
-          <CardDescription>
-            Fast stops at the first leak. Complete checks every selected source. Either way, a confirmed match means the password should be replaced.
-          </CardDescription>
-        </CardHeader>
-        <CardContent className="grid gap-4">
-          <div className="flex items-stretch gap-2">
-            <div
-              className={`min-w-0 flex-1 rounded-2xl bg-muted px-4 py-5 font-mono text-lg break-all ${result && password && !visible && !running ? "password-mask" : ""}`}
-            >
-              {running ? "Pending check" : result && password ? password : "The password you check will appear here."}
-            </div>
-            <Button
-              type="button"
-              variant="ghost"
-              className="h-auto min-h-[4.25rem] w-[4.25rem] shrink-0 rounded-2xl bg-muted text-foreground hover:bg-muted/80 [&_svg]:size-6"
-              onClick={() => setVisible((current) => !current)}
-              aria-label={visible ? "Hide password" : "Show password"}
-            >
-              {visible ? <EyeIcon className="size-6" /> : <EyeOffIcon className="size-6" />}
-            </Button>
-          </div>
           {result ? (
             <div className="grid gap-3">
               <Alert variant={cracked ? "destructive" : "success"}>
@@ -382,8 +392,11 @@ export function CheckPage() {
               </Alert>
             </div>
           ) : (
-            <p className="text-sm text-muted-foreground">{running ? "Pending check" : "-"}</p>
+            <p className="text-sm text-muted-foreground">
+              {running ? "Checking against public leak and rainbow-table sources…" : "Enter a password and click Check password to see the result here."}
+            </p>
           )}
+
           <ResultActions
             disabled={!canExport}
             onCopy={copyPassword}
@@ -396,43 +409,115 @@ export function CheckPage() {
               setSaveOpen(true)
             }}
           />
+
+          <div className="rounded-xl border bg-muted/20">
+            <button
+              type="button"
+              onClick={() => setProgressOpen((current) => !current)}
+              className="grid w-full gap-2 px-4 py-3 text-left transition-colors hover:bg-muted/40"
+            >
+              <div className="flex items-center justify-between gap-3">
+                <div className="min-w-0">
+                  <p className="text-sm font-medium">
+                    {running || lines.length > 0 ? statusTitle : "Lookup progress"}
+                  </p>
+                  <p className="truncate text-xs text-muted-foreground">
+                    {running || lines.length > 0
+                      ? statusSubtitle
+                      : "Site checks and live lookup details run here when you check a password."}
+                  </p>
+                </div>
+                <div className="flex shrink-0 items-center gap-2">
+                  {running || lines.length > 0 ? (
+                    <span className="text-xs tabular-nums text-muted-foreground">{Math.round(progress)}%</span>
+                  ) : null}
+                  {progressOpen ? (
+                    <ChevronUpIcon className="size-4 text-muted-foreground" />
+                  ) : (
+                    <ChevronDownIcon className="size-4 text-muted-foreground" />
+                  )}
+                </div>
+              </div>
+              {running || lines.length > 0 ? <Progress value={progress} className="h-1.5" /> : null}
+            </button>
+            {progressOpen ? (
+              <div className="border-t p-3">
+                {running || lines.length > 0 ? (
+                  <StatusPane
+                    visible
+                    title={statusTitle}
+                    subtitle={statusSubtitle}
+                    progress={progress}
+                    lines={lines}
+                    action={
+                      running ? (
+                        <Button type="button" variant="outline" className="w-full" onClick={stopCheck}>
+                          <SquareIcon />
+                          Stop
+                        </Button>
+                      ) : null
+                    }
+                  />
+                ) : (
+                  <p className="text-sm text-muted-foreground">
+                    Click Check password above to watch live rainbow-table and breach checks here.
+                  </p>
+                )}
+              </div>
+            ) : null}
+          </div>
+
+          <div className={`rounded-xl border ${showInvalid && (missingHashTypes || missingLookupSites) ? "ring-2 ring-destructive/50" : ""}`}>
+            <button
+              type="button"
+              onClick={() => setLookupOptionsOpen((current) => !current)}
+              className="flex w-full items-center justify-between gap-3 px-4 py-3 text-left transition-colors hover:bg-muted/40"
+            >
+              <div className="min-w-0">
+                <p className="text-sm font-medium">Customise search &amp; hash types</p>
+                <p className="text-xs text-muted-foreground">Choose Fast vs Complete mode, hash algorithms, and lookup sources</p>
+              </div>
+              <div className="flex items-center gap-2">
+                <Badge variant={missingHashTypes || missingLookupSites ? "destructive" : "outline"} className="shrink-0">
+                  {hashScope === "common" ? "Common" : hashScope === "all" ? "All" : `${selectedHashTypes.length} hashes`} · {selectedLookupSites.length}/{lookupSites.length} sites · {lookupMode === "strict" ? "Fast" : "Complete"}
+                </Badge>
+                {lookupOptionsOpen ? <ChevronUpIcon className="size-4 text-muted-foreground" /> : <ChevronDownIcon className="size-4 text-muted-foreground" />}
+              </div>
+            </button>
+            {lookupOptionsOpen ? (
+              <div className="border-t p-4">
+                <LookupSettings
+                  hashTypes={hashTypes}
+                  lookupSites={lookupSites}
+                  hashScope={hashScope}
+                  selectedHashTypes={selectedHashTypes}
+                  selectedLookupSites={selectedLookupSites}
+                  lookupMode={lookupMode}
+                  disabled={running}
+                  hashTypesInvalid={showInvalid && missingHashTypes}
+                  lookupSitesInvalid={showInvalid && missingLookupSites}
+                  onHashScopeChange={(value) => {
+                    setHashScope(value)
+                    if (value === "specific" && selectedHashTypes.length === 0) {
+                      setSelectedHashTypes(commonHashTypes)
+                    }
+                  }}
+                  onSelectedHashTypesChange={setSelectedHashTypes}
+                  onSelectedLookupSitesChange={updateSelectedLookupSites}
+                  onLookupModeChange={setLookupMode}
+                />
+              </div>
+            ) : null}
+          </div>
         </CardContent>
       </Card>
-      {error ? (
-        <Alert variant="destructive">
-          <AlertTitle>Could not finish</AlertTitle>
-          <AlertDescription>{error}</AlertDescription>
-        </Alert>
-      ) : null}
-      <StatusPane
-        visible={running || lines.length > 0}
-        title={statusTitle}
-        subtitle={statusSubtitle}
-        progress={progress}
-        lines={lines}
-        action={
-          running ? (
-            <Button type="button" variant="outline" className="w-full" onClick={stopCheck}>
-              <SquareIcon />
-              Stop
-            </Button>
-          ) : null
-        }
-      />
-      {!(running || lines.length > 0) ? (
-        <Card className="animate-rise shadow-sm">
-          <CardHeader>
-            <CardTitle>Lookup progress</CardTitle>
-            <CardDescription>What happens during the check appears here after you start.</CardDescription>
-          </CardHeader>
-        </Card>
-      ) : null}
-      <PasswordReport result={result} plaintext={password} passwordVisible={visible} />
 
       <SavePrintDialog
         open={saveOpen}
         onOpenChange={setSaveOpen}
         mode={saveMode}
+        format={exportFormat}
+        onFormatChange={setExportFormat}
         label={label}
         onLabelChange={setLabel}
         includeReport={includeReport}

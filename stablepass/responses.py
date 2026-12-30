@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import json
+import threading
+import time
 
 from flask import Response, request, stream_with_context
 
@@ -61,26 +63,59 @@ def stream_response(generator):
     )
 
 
+MAX_STREAM_SECONDS = 45
+STALL_TIMEOUT_SECONDS = 15
+
+
 def cancellable_stream(build_generator):
     lookup_id = lookup_id_from_request()
     client_ip = request.environ.get("stablepass.lookup_ip") or request.remote_addr or "unknown"
     cancel_event = start_lookup(lookup_id, client_ip)
+    done_event = threading.Event()
+    started_at = time.monotonic()
+    last_activity = [started_at]
+    timeout_reason: list[str | None] = [None]
+
+    def watchdog():
+        while not done_event.wait(1.0):
+            now = time.monotonic()
+            if now - started_at > MAX_STREAM_SECONDS:
+                timeout_reason[0] = "Lookup took too long and was stopped automatically. Try Fast mode or fewer hash types."
+                cancel_event.set()
+                return
+            if now - last_activity[0] > STALL_TIMEOUT_SECONDS:
+                timeout_reason[0] = "Lookup stalled waiting on upstream sources and was stopped automatically. Please try again."
+                cancel_event.set()
+                return
+
+    watcher = threading.Thread(target=watchdog, daemon=True)
+    watcher.start()
 
     def live_stream():
         bind_lookup_cancel(cancel_event)
         try:
-            yield from build_generator()
+            for chunk in build_generator():
+                last_activity[0] = time.monotonic()
+                yield chunk
         except LookupCancelled:
             cancel_event.set()
-            yield ndjson_line({
-                "event": "error",
-                "error": "Stopped",
-                "message": "Lookup stopped.",
-            })
+            if timeout_reason[0]:
+                yield ndjson_line({
+                    "event": "error",
+                    "error": "TimedOut",
+                    "message": timeout_reason[0],
+                })
+            else:
+                yield ndjson_line({
+                    "event": "error",
+                    "error": "Stopped",
+                    "message": "Lookup stopped.",
+                })
         except GeneratorExit:
             cancel_event.set()
             raise
         finally:
+            done_event.set()
             clear_lookup_cancel()
             finish_lookup(lookup_id)
 

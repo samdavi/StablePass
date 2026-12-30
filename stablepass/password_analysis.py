@@ -1,8 +1,8 @@
 """Local password analysis for the Analyze page.
 
 This module never contacts rainbow-table or leak-lookup sites. It hashes,
-measures, and compares the password with published guidance and a local
-common-password list.
+measures, and compares the password with published guidance and our 7-pillar
+local pattern & statistical engine.
 """
 
 from __future__ import annotations
@@ -11,60 +11,17 @@ import base64
 import hashlib
 import hmac
 import math
-import re
 import string
 import unicodedata
 
 from .hash_lookup import HASH_TYPES
 from .hashing import compute_hashes
+from .password_patterns import evaluate_all_patterns
 
 MAX_PASSWORD_LENGTH = 256
 MAX_SALT_LENGTH = 256
 MAX_PEPPER_LENGTH = 256
 
-COMMON_PASSWORDS = {
-    "123456", "password", "123456789", "12345678", "12345", "1234567", "1234567890",
-    "qwerty", "abc123", "111111", "123123", "admin", "letmein", "welcome", "monkey",
-    "login", "princess", "qwertyuiop", "solo", "passw0rd", "starwars", "dragon",
-    "master", "hello", "freedom", "whatever", "qazwsx", "trustno1", "654321",
-    "jordan23", "harley", "password1", "password123", "iloveyou", "sunshine",
-    "football", "baseball", "shadow", "superman", "michael", "jennifer", "hunter",
-    "buster", "soccer", "batman", "andrew", "tigger", "charlie", "robert", "thomas",
-    "hockey", "ranger", "daniel", "hannah", "maggie", "jessica", "michelle",
-    "amanda", "summer", "ashley", "nicole", "chelsea", "biteme", "matthew",
-    "access", "yankees", "987654321", "dallas", "austin", "thunder", "taylor",
-    "matrix", "william", "corvette", "hello123", "secret", "ginger", "hammer",
-    "silver", "222222", "internet", "samsung", "computer", "michelle1", "google",
-    "liverpool", "justin", "cookie", "orange", "banana", "asdfgh", "asdfghjkl",
-    "zxcvbnm", "pass", "test", "guest", "changeme", "root", "toor", "passw0rd!",
-    "p@ssw0rd", "p@ssword", "qwerty123", "1q2w3e4r", "1qaz2wsx", "zaq12wsx",
-    "admin123", "welcome1", "letmein1", "monkey123", "dragon123", "football1",
-    "iloveyou1", "sunshine1", "princess1", "password!", "Password1", "Password123",
-    "Password123!", "qwerty1", "abc123456", "000000", "121212", "112233", "123321",
-    "666666", "7777777", "888888", "555555", "101010", "11111111", "1234",
-    "12341234", "qwertyui", "lovely", "flower", "hottie", "loveme", "zaq1zaq1",
-    "mustang", "access14", "ninja", "azerty", "solo123", "pokemon", "cheese",
-    "pepper", "passpass", "password12", "password1234", "adminadmin", "default",
-    "system", "oracle", "mysql", "postgres", "ubuntu", "linux", "windows",
-    "stablepass", "correcthorsebatterystaple", "trustno1!", "welcome123",
-}
-
-KEYBOARD_ROWS = (
-    "1234567890",
-    "qwertyuiop",
-    "asdfghjkl",
-    "zxcvbnm",
-    "qwertzuiop",
-    "azertyuiop",
-)
-
-SEQUENCES = (
-    string.ascii_lowercase,
-    string.ascii_uppercase,
-    string.digits,
-    string.digits[::-1],
-    string.ascii_lowercase[::-1],
-)
 
 def _clip(value, limit):
     text = "" if value is None else str(value)
@@ -97,7 +54,7 @@ def _charset_size(password):
     return max(size, 1)
 
 
-def _entropy_bits(password):
+def _raw_entropy_bits(password):
     if not password:
         return 0.0
     pool = _charset_size(password)
@@ -106,39 +63,52 @@ def _entropy_bits(password):
     return round(raw * (0.55 + 0.45 * unique_ratio), 1)
 
 
-def _contains_sequence(password, length=4):
-    lowered = password.lower()
-    for sequence in SEQUENCES:
-        for index in range(len(sequence) - length + 1):
-            chunk = sequence[index:index + length].lower()
-            if chunk in lowered:
-                return chunk
-    return ""
+def _effective_entropy_bits(password, findings, check_groups):
+    bits = _raw_entropy_bits(password)
+    if findings["commonPasswordExact"]:
+        return min(bits, 14.0)
 
+    failed_ids = {
+        check["id"]
+        for group in check_groups
+        for check in group["checks"]
+        if not check["passed"]
+    }
 
-def _contains_keyboard_walk(password, length=4):
-    lowered = password.lower()
-    for row in KEYBOARD_ROWS:
-        for source in (row, row[::-1]):
-            for index in range(len(source) - length + 1):
-                chunk = source[index:index + length]
-                if chunk in lowered:
-                    return chunk
-    return ""
+    # Penalize effective entropy smoothly based on detected structural/pattern weaknesses
+    penalties = (
+        ("commonPassword", 0.45),
+        ("clichePhrase", 0.35),
+        ("crossKeyboard", 0.45),
+        ("reversedWord", 0.50),
+        ("rot13Cipher", 0.50),
+        ("shiftCipher", 0.50),
+        ("disemvoweled", 0.55),
+        ("seasonYear", 0.50),
+        ("corporateMask", 0.55),
+        ("keyboardWalk", 0.60),
+        ("sequence", 0.65),
+        ("repeatedOrPalindrome", 0.65),
+        ("repeatedDigits", 0.65),
+        ("defaultIt", 0.55),
+        ("mathConstant", 0.65),
+        ("hexPlaceholder", 0.55),
+        ("compressibility", 0.65),
+        ("lowUnique", 0.60),
+        ("zeroInterleaving", 0.80),
+        ("dateLike", 0.85),
+        ("ngramNaturalness", 0.82),
+    )
+    for check_id, factor in penalties:
+        if check_id in failed_ids:
+            bits *= factor
 
+    if findings["categories"]:
+        longest_match = max(len(item["match"]) for item in findings["categories"])
+        coverage = min(longest_match / max(len(password), 1), 1.0)
+        bits *= max(0.35, 1.0 - 0.55 * coverage)
 
-def _repeated_run(password):
-    match = re.search(r"(.)\1{2,}", password)
-    return match.group(0) if match else ""
-
-
-def _repeated_block(password):
-    match = re.search(r"(.{2,8})\1{1,}", password)
-    return match.group(0) if match else ""
-
-
-def _looks_like_date(password):
-    return bool(re.search(r"(19|20)\d{2}", password) or re.search(r"\b\d{1,2}[-/.]\d{1,2}[-/.]\d{2,4}\b", password))
+    return round(max(bits, 0.0), 1)
 
 
 def _character_layout(password):
@@ -222,7 +192,7 @@ def _crack_times(entropy_bits):
         "onlineUnthrottled": label(10),
         "offlineFastHash": label(1e10),
         "offlineSlowHash": label(1e4),
-        "note": "These times are illustrative. Real cracking speed depends on the stored hash, hardware, and whether the password is already in a wordlist.",
+        "note": "These times are illustrative and penalized for detected patterns. Real cracking speed depends on the stored hash, hardware, and wordlists.",
     }
 
 
@@ -377,8 +347,12 @@ def _compliance(password, counts, findings, rules):
     add(
         "NIST SP 800-63B-4",
         "Must not be a common, expected, or compromised password",
-        not findings["commonPassword"],
-        "Checked against a local common-password list. Use Check to search public leak sources.",
+        not findings["commonPassword"] and not findings["seasonYear"] and not findings["corporateMask"],
+        (
+            f"Matched predictable pattern '{findings['commonPasswordMatch'] or findings['seasonYear'] or 'Word123! mask'}'. Use Check to also search live leak sources."
+            if (findings["commonPassword"] or findings["seasonYear"] or findings["corporateMask"])
+            else "Cleared local common/RockYou patterns. Use Check to search live public leak sources."
+        ),
         "https://pages.nist.gov/800-63-4/sp800-63b.html",
     )
     add(
@@ -405,7 +379,7 @@ def _compliance(password, counts, findings, rules):
     add(
         "CISA",
         f"At least {cisa_min} characters, random, and unique",
-        length >= cisa_min and not findings["commonPassword"] and not findings["sequence"] and not findings["keyboardWalk"],
+        length >= cisa_min and not findings["commonPassword"] and not findings["sequence"] and not findings["keyboardWalk"] and not findings["corporateMask"],
         "CISA asks for a long random password or a passphrase of unrelated words.",
         "https://www.cisa.gov/secure-our-world/use-strong-passwords",
     )
@@ -419,41 +393,34 @@ def _compliance(password, counts, findings, rules):
     return checks
 
 
-def _recommendations(password, counts, findings, compliance, salt, pepper):
+def _recommendations(password, counts, findings, check_groups, compliance):
     tips = []
-    failed = [item for item in compliance if not item["passed"]]
+    failed_compliance = [item for item in compliance if not item["passed"]]
     if counts["length"] < 15:
         tips.append("Make the password at least 15 characters if it can be used on its own.")
     if counts["length"] < 16:
         tips.append("CISA recommends at least 16 characters, or a passphrase of several unrelated words.")
     if findings["commonPassword"]:
-        tips.append("This password is on a common-password list. Choose something that is not widely used.")
-    if findings["sequence"]:
-        tips.append(f"Avoid simple sequences such as '{findings['sequence']}'.")
-    if findings["keyboardWalk"]:
-        tips.append(f"Avoid keyboard walks such as '{findings['keyboardWalk']}'.")
-    if findings["repeated"]:
-        tips.append("Avoid repeated characters or repeated blocks.")
-    if findings["dateLike"]:
-        tips.append("Avoid years, birthdays, and other dates that are easy to guess.")
-    if counts["unique"] <= max(2, counts["length"] // 4) and counts["length"] > 0:
-        tips.append("Use more variety. A long password made of only a few characters is easier to guess.")
-    if counts["spaces"] == 0 and counts["length"] < 20:
-        tips.append("A passphrase of unrelated words is easier to remember and can be very strong.")
+        tips.append(
+            f"Contains a widely leaked or common password pattern ('{findings['commonPasswordMatch']}'). Replace it with something random."
+        )
+    if findings["corporateMask"] or findings["seasonYear"]:
+        tips.append("Avoid predictable policy-compliance masks like Season+Year+! (e.g. Winter2026!) — cracking rules test these first.")
+    if findings["leetSpeak"]:
+        tips.append("Symbol or number substitutions (like @ for a or 0 for o) are already in attacker wordlists and do not hide common words.")
+    for group in check_groups:
+        for check in group["checks"]:
+            if not check["passed"] and check["id"] not in ("commonPassword", "corporateMask", "seasonYear", "leetSpeak"):
+                tips.append(f"{check['label']}: {check['detail']}.")
+                if len(tips) >= 8:
+                    break
+        if len(tips) >= 8:
+            break
     tips.append("Use a different password for every account, preferably from a password manager.")
-    tips.append("Analyse does not search rainbow tables. Use Check if you want to know whether this password is already known online.")
-    if salt:
-        tips.append("A salt should be unique for every stored password and can be stored next to the hash.")
-    else:
-        tips.append("When a site stores this password, it should add a unique salt before hashing.")
-    if pepper:
-        tips.append("A pepper is a secret shared by the application. It should be stored separately from the password database.")
-    else:
-        tips.append("A pepper is optional extra protection. It helps only if the password database is stolen without the pepper.")
-    tips.append("Store passwords with Argon2id, scrypt, or PBKDF2. Fast hashes such as MD5, SHA-1, and SHA-256 are not suitable for password storage.")
-    if failed:
+    tips.append("Analyse stays local and does not search live rainbow tables. Use Check to test against Have I Been Pwned and public leak sources.")
+    if failed_compliance:
         tips.append("Replace this password if any compliance check failed and the password is used on a real account.")
-    # Keep unique order
+
     seen = set()
     ordered = []
     for tip in tips:
@@ -469,9 +436,18 @@ def _verdict(counts, findings, entropy_bits, compliance):
         for item in compliance
         if item["source"].startswith("NIST") and "MFA" not in item["rule"] and "Composition" not in item["rule"]
     )
-    if findings["commonPassword"] or counts["length"] < 8 or entropy_bits < 28:
+    if findings["commonPasswordExact"] or counts["length"] < 8 or entropy_bits < 28:
         return "Very Bad Password", False
-    if findings["sequence"] or findings["keyboardWalk"] or findings["repeated"] or counts["length"] < 12 or entropy_bits < 40:
+    if (
+        findings["commonPassword"]
+        or findings["sequence"]
+        or findings["keyboardWalk"]
+        or findings["repeated"]
+        or findings["corporateMask"]
+        or findings["seasonYear"]
+        or counts["length"] < 12
+        or entropy_bits < 40
+    ):
         return "Bad Password", False
     if not nist_ok or counts["length"] < 15 or entropy_bits < 60:
         return "Medium Password", False
@@ -488,21 +464,12 @@ def analyze_password(password, salt="", pepper="", guidelines=None):
     guidelines = guidelines or {}
     rules = guidelines.get("rules") or {}
     counts = _character_counts(password)
-    findings = {
-        "commonPassword": password.lower() in COMMON_PASSWORDS or password in COMMON_PASSWORDS,
-        "sequence": _contains_sequence(password),
-        "keyboardWalk": _contains_keyboard_walk(password),
-        "repeated": _repeated_run(password) or _repeated_block(password),
-        "dateLike": _looks_like_date(password),
-        "leadingOrTrailingSpace": password[:1].isspace() or password[-1:].isspace(),
-        "onlyDigits": password.isdigit(),
-        "onlyLetters": password.isalpha(),
-    }
-    entropy_bits = _entropy_bits(password)
+    findings, check_groups = evaluate_all_patterns(password)
+    entropy_bits = _effective_entropy_bits(password, findings, check_groups)
     hashes = compute_fast_hashes(password)
     compliance = _compliance(password, counts, findings, rules)
     strength, strong = _verdict(counts, findings, entropy_bits, compliance)
-    recommendations = _recommendations(password, counts, findings, compliance, salt, pepper)
+    recommendations = _recommendations(password, counts, findings, check_groups, compliance)
 
     return {
         "password": password,
@@ -515,6 +482,7 @@ def analyze_password(password, salt="", pepper="", guidelines=None):
         "counts": counts,
         "layout": _character_layout(password),
         "findings": findings,
+        "checkGroups": check_groups,
         "encodings": {
             "utf8Hex": password.encode("utf-8").hex(),
             "base64": base64.b64encode(password.encode("utf-8")).decode("ascii"),
@@ -549,21 +517,12 @@ def iter_analyze_password(password, salt="", pepper="", guidelines=None):
     guidelines = guidelines or {}
     rules = guidelines.get("rules") or {}
     counts = _character_counts(password)
-    findings = {
-        "commonPassword": password.lower() in COMMON_PASSWORDS or password in COMMON_PASSWORDS,
-        "sequence": _contains_sequence(password),
-        "keyboardWalk": _contains_keyboard_walk(password),
-        "repeated": _repeated_run(password) or _repeated_block(password),
-        "dateLike": _looks_like_date(password),
-        "leadingOrTrailingSpace": password[:1].isspace() or password[-1:].isspace(),
-        "onlyDigits": password.isdigit(),
-        "onlyLetters": password.isalpha(),
-    }
-    entropy_bits = _entropy_bits(password)
+    findings, check_groups = evaluate_all_patterns(password)
+    entropy_bits = _effective_entropy_bits(password, findings, check_groups)
     hashes = compute_fast_hashes(password)
     compliance = _compliance(password, counts, findings, rules)
     strength, strong = _verdict(counts, findings, entropy_bits, compliance)
-    recommendations = _recommendations(password, counts, findings, compliance, salt, pepper)
+    recommendations = _recommendations(password, counts, findings, check_groups, compliance)
     guideline_payload = {
         "lastUpdated": guidelines.get("lastUpdated"),
         "source": guidelines.get("source"),
@@ -583,6 +542,7 @@ def iter_analyze_password(password, salt="", pepper="", guidelines=None):
         "counts": counts,
         "layout": _character_layout(password),
         "findings": findings,
+        "checkGroups": check_groups,
         "encodings": {
             "utf8Hex": password.encode("utf-8").hex(),
             "base64": base64.b64encode(password.encode("utf-8")).decode("ascii"),

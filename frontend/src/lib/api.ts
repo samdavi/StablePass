@@ -82,6 +82,7 @@ export type StreamEvent = {
   passwordcharactersorder?: string[]
   hashScope?: string
   selectedHashTypes?: { id: string; label: string }[]
+  analysis?: AnalyzeResult
 }
 
 export type GuidelineSource = {
@@ -127,6 +128,19 @@ export type AnalyzeCompliance = {
   url: string
 }
 
+export type AnalyzeCheckItem = {
+  id: string
+  label: string
+  passed: boolean
+  detail: string
+}
+
+export type AnalyzeCheckGroup = {
+  id: string
+  title: string
+  checks: AnalyzeCheckItem[]
+}
+
 export type AnalyzeResult = {
   event?: string
   error?: string
@@ -154,14 +168,24 @@ export type AnalyzeResult = {
   layout?: string[]
   findings?: {
     commonPassword?: boolean
+    commonPasswordExact?: boolean
+    commonPasswordMatch?: string
     sequence?: string
     keyboardWalk?: string
     repeated?: string
     dateLike?: boolean
+    leetSpeak?: boolean
+    familyMatch?: string
+    petMatch?: string
+    fansMatch?: string
+    fantasyMatch?: string
+    commonWordMatch?: string
+    categories?: { id: string; label: string; match: string }[]
     leadingOrTrailingSpace?: boolean
     onlyDigits?: boolean
     onlyLetters?: boolean
   }
+  checkGroups?: AnalyzeCheckGroup[]
   encodings?: {
     utf8Hex?: string
     base64?: string
