@@ -1,4 +1,4 @@
-import { AwardIcon, BookOpenIcon, DatabaseIcon, ShuffleIcon, SparklesIcon, UsersIcon } from "lucide-react"
+import { BookOpenIcon, DatabaseIcon, ShuffleIcon, SparklesIcon, UsersIcon } from "lucide-react"
 import { Link } from "react-router-dom"
 
 import { Button } from "@/components/ui/button"
@@ -127,20 +127,6 @@ export function AboutPage() {
                 <p className="mt-1 text-xs text-muted-foreground">{item.impact}</p>
               </div>
             ))}
-          </div>
-          <div className="flex flex-col gap-2 rounded-xl border bg-muted/30 p-4 sm:flex-row sm:items-center sm:justify-between">
-            <div className="flex items-start gap-3">
-              <AwardIcon className="mt-0.5 size-5 shrink-0 text-primary" />
-              <div>
-                <p className="text-sm font-medium text-foreground">
-                  System Usability Scale (SUS): 92.1 / 100 — Grade A (Excellent)
-                </p>
-                <p className="text-xs text-muted-foreground">
-                  Evaluated with everyday users (top-tier benchmark is &gt; 80.3). Free-text feedback directly led to
-                  adding Save/Print options and clickable navigation branding.
-                </p>
-              </div>
-            </div>
           </div>
         </CardContent>
       </Card>

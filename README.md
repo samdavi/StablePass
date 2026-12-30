@@ -184,7 +184,6 @@ StablePass was originally made as part of a dissertation project focused on gene
   - **86.5%** had never checked if their credentials were leaked online → directly led to building the **Check** page.
   - **51.4%** had never used a password manager and **51.4%** had never randomly generated a password → motivated password-manager guidance plus Save/Print options.
   - **41.7%** had already experienced an unauthorised account login.
-- **Usability evaluation:** Scored **92.1 / 100 (Grade A — Excellent)** on the System Usability Scale (SUS), well above the 80.3 top-tier benchmark.
 - **Closing the gaps:** Benchmarking 5 major password generators (1Password, LastPass, Norton, NordPass, PasswordGenerator.net) showed none checked generated hashes against public rainbow tables, exposed hash breakdowns, or allowed minimum counts per character type.
 - **Evolution:** Checking passwords against leaked breach databases (beyond rainbow tables) was originally listed under *Further Work*. The current rewrite delivers that via **Have I Been Pwned** k-anonymity alongside 5 direct hash-lookup sources, replacing the original Bootstrap/jQuery/Search-That-Hash prototype.
 
