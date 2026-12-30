@@ -1,8 +1,10 @@
 # StablePass
 
+[![Website](https://img.shields.io/badge/website-stablepass.com-0f766e)](https://stablepass.com) [![Docker pulls](https://img.shields.io/docker/pulls/secbysam/stablepass)](https://hub.docker.com/r/secbysam/stablepass) [![Docker image size](https://img.shields.io/docker/image-size/secbysam/stablepass/latest)](https://hub.docker.com/r/secbysam/stablepass)
+
 **StablePass** is a powerful tool designed to generate secure, random passwords that are specifically engineered to withstand common cyberattacks.
 
-Unlike standard generators, every password created by StablePass is automatically cross-referenced against a network of **20+ popular online rainbow tables**. If a generated password’s hash is found in these databases (meaning it can be reversed to plaintext instantly), StablePass discards it and generates a new one.
+Unlike standard generators, every password created by StablePass is automatically checked against public leak and hash-lookup sources, including **Have I Been Pwned**, **Weakpass**, **Gromweb**, **HashDecryption**, **CrackCrypt**, and **NTLM.PW**. If a generated password’s hash is found (meaning it can be reversed to plaintext or is already known from breaches), StablePass discards it and generates a new one. Sites that time out, rate-limit, or are unavailable are skipped.
 
 ![StablePass Logo](assets/Generate-Password-screenshot.png)
 
@@ -16,7 +18,7 @@ Unlike standard generators, every password created by StablePass is automaticall
    Users customize password properties such as length and character mix.
 
 2. **Hashing & Verification**  
-   The candidate password is hashed (MD5, SHA-256, etc.) and checked against **20+ online rainbow tables**.
+   The candidate password is hashed and checked against the selected hash types. You can search common website hash types, every hash type, or only specific types. The status pane shows each site in real time, including pass, fail, skip, password changes, and reversed hashes.
 
 3. **Secure Delivery**  
    Only passwords that return **zero matches** (uncrackable via rainbow tables) are delivered to the user.
@@ -37,6 +39,8 @@ This approach ensures passwords are not just mathematically complex, but also re
 
 ## 🌐 Access StablePass
 
+The interface uses a modern Generate and Check flow with Fast and Complete lookup modes. Fast stops at the first leak. Complete checks every selected source and still treats any confirmed match as unsafe.
+
 The primary and easiest way to use the tool is via our official website:
 
 👉 **https://stablepass.com**
@@ -47,17 +51,32 @@ The primary and easiest way to use the tool is via our official website:
 
 If you prefer to run your own instance for privacy or offline use, you can deploy StablePass via Docker. This ensures all dependencies are correctly configured without polluting your local environment.
 
-### 1. Run the Container
+The published image is on Docker Hub:
+
+👉 **https://hub.docker.com/r/secbysam/stablepass**
+
+### 1. Pull the Image
+
+```bash
+docker pull secbysam/stablepass:latest
+```
+
+You can also pull a specific release tag, for example `secbysam/stablepass:v1.1.0`.
+
+### 2. Run the Container
 
 ```bash
 docker run -d \
   --name stablepass \
   --restart unless-stopped \
   -p 8080:5000 \
+  -e SECRET_KEY=replace-with-a-long-random-value \
   secbysam/stablepass:latest
 ```
 
-### 2. Access the Application
+If the image is not already on the machine, Docker pulls `secbysam/stablepass:latest` from Docker Hub before starting the container.
+
+### 3. Access the Application
 
 Open your browser and navigate to:
 
@@ -67,42 +86,47 @@ http://localhost:8080
 
 > If deploying on a remote server, replace `localhost` with your server’s IP address.
 
+The container listens on the `PORT` environment variable when it is set, and on port `5000` otherwise.
+
 ---
 
 ## 🛠️ Technical Notes & Dependencies
 
-### ⚠️ Important Note on Python Libraries
+StablePass no longer depends on Search That Hash. Lookups are performed directly against currently available public sources:
 
-You may notice that `requirements.txt` specifies older versions of Flask and Werkzeug. This is **intentional**.
+- **Have I Been Pwned** – checks whether the password appears in leaked password data, using k-anonymity so the full SHA-1 or NTLM hash is not sent
+- **Weakpass** – searches MD5, SHA-1, SHA-256, SHA-512, and NTLM hashes
+- **Gromweb** – searches MD5 and SHA-1 hashes
+- **HashDecryption** – searches MD5, SHA-256, and MD4 hashes when the site responds
+- **CrackCrypt** – searches MD5, SHA-1, SHA-256, SHA-512, and NTLM hashes
+- **NTLM.PW** – searches MD5, SHA-256, and NTLM hashes
+- Timeouts, rate limits, and unavailable sites are skipped and shown in the status pane
 
-- **Search-That-Hash (S-T-H)**  
-  This core library is no longer actively maintained and requires an older version of the `click` library.
+If every lookup site is unavailable, StablePass reports a lookup failure instead of treating the password as safe.
 
-- **Flask Compatibility**  
-  Newer versions of Flask (3.0+) are incompatible with the required version of `click`.
-
-- **Werkzeug Pinning**  
-  We strictly pin `Werkzeug==2.2.2`. Newer versions (3.0+) removed the `url_quote` function, which causes the application to crash due to legacy Flask dependencies.
-
-🚫 **Do not upgrade these packages** in `requirements.txt` or the application will fail.
+Generation stops after 10 leaked or reversed candidates and asks for stronger settings. The lookup routes only accept requests that come from the same StablePass page, and each visitor is rate limited so the public endpoints cannot be spammed. On Render this uses the platform proxy headers automatically. Behind your own reverse proxy, set `TRUST_PROXY=yes`. Set `SECRET_KEY` if you want page sessions to survive a restart.
 
 ---
 
 ## 📦 Manual Installation (Python)
 
-If you prefer to run without Docker, ensure you are using **Python 3.9**.
+If you prefer to run without Docker, use **Python 3.9 or newer** and **Node.js 20 or newer**.
 
 ### 1. Clone the Repository
 
 ```bash
-git clone https://github.com/yourusername/stablepass.git
-cd stablepass
+git clone https://github.com/samdavi/StablePass.git
+cd StablePass
 ```
 
 ### 2. Install Dependencies
 
 ```bash
 pip install -r requirements.txt
+cd frontend
+npm ci
+npm run build
+cd ..
 ```
 
 ### 3. Run the Application
@@ -111,11 +135,29 @@ pip install -r requirements.txt
 python app.py
 ```
 
+The local server listens on `http://127.0.0.1:5000`. If `PORT` is set, StablePass binds to that port instead.
+
+---
+
+## ☁️ Render
+
+StablePass is set up to deploy on Render as a Docker web service.
+
+1. Create a new **Web Service** from this repository.
+2. Set **Language** to **Docker**. Render will build the `Dockerfile`, which compiles the React app and starts Gunicorn.
+3. Leave the start command empty so Render uses the Dockerfile `CMD`.
+4. Set the health check path to `/healthz`.
+5. Add a long random `SECRET_KEY`. `render.yaml` can generate this automatically if you deploy with a Blueprint.
+
+Render sets `PORT` and `RENDER` automatically. StablePass binds to `0.0.0.0:$PORT`, trusts Render’s proxy headers, and marks the session cookie as Secure. Live Generate, Check, and Analyse streams need a worker timeout above 30 seconds; the included Gunicorn config uses 300 seconds.
+
+A native Python Render service is not enough on its own, because that runtime does not build the React frontend. Use Docker, or build `frontend/dist` in a custom build command that has Node.js available.
+
 ---
 
 ## 🙏 Acknowledgments
 
-- **Search That Hash (S-T-H)** – An open-source project for secure hash searching that powers our verification engine  
+- **Have I Been Pwned**, **Weakpass**, **Gromweb**, **HashDecryption**, **CrackCrypt**, and **NTLM.PW** – public sources used to check whether a password or hash is already known
 - Inspired by best practices from cybersecurity experts on password generation and storage  
 
 ---

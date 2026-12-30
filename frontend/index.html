@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en-GB" autocomplete="off">
+  <head>
+    <meta charset="UTF-8" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="icon" href="/favicon.ico" sizes="any" />
+    <link rel="apple-touch-icon" href="/stablepass-logo.png" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>StablePass</title>
+    <meta
+      name="description"
+      content="Create passwords that make it hard for attackers, check whether a current password is useful to an attacker, and learn how hashing and leaks work."
+    />
+    <style>
+      html,
+      body {
+        margin: 0;
+        min-height: 100svh;
+        background: oklch(0.975 0.008 220);
+        color: oklch(0.22 0.02 240);
+        font-family: "Geist Variable", ui-sans-serif, system-ui, sans-serif;
+      }
+      html.dark,
+      html.dark body {
+        background: oklch(0.18 0.02 240);
+        color: oklch(0.97 0.01 220);
+      }
+      #root {
+        min-height: 100svh;
+      }
+    </style>
+    <script>
+      (function () {
+        try {
+          var stored = localStorage.getItem("theme")
+          var dark =
+            stored === "dark" ||
+            (stored !== "light" && window.matchMedia("(prefers-color-scheme: dark)").matches)
+          document.documentElement.classList.add(dark ? "dark" : "light")
+          document.documentElement.style.colorScheme = dark ? "dark" : "light"
+        } catch (error) {}
+      })()
+    </script>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

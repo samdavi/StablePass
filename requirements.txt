@@ -1,4 +1,5 @@
-# We need to keep older versions as search_that_hash is no longer maintained and both require Click which is not compatible with newer version of Flask.
-Flask==2.0.3
-search_that_hash==0.2.8
-Werkzeug==2.2.2
+Flask==3.0.3
+argon2-cffi==23.1.0
+bcrypt==4.2.1
+gunicorn==23.0.0; sys_platform != "win32"
+waitress==3.0.2

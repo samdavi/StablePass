@@ -1,102 +1,93 @@
 $(document).ready(function() {
-    $("form").on("submit", function(event) {
+    $("form").on("submit", async function(event) {
+        event.preventDefault();
 
         $("#PasswordStrengthtextValue").removeClass();
         $('#PasswordCheckerStatus').removeClass();
         $('#PasswordCheckerStatus').text('');
         $('#placeholderforgenerator').show();
-
-        $("#passwordorderedlist").empty();
-        $('#PasswordPlaintextValue').text("-");
-        $('#LowecaseCharacters').text("-");
-        $('#UppercaseCharacters').text("-");
-        $('#SymbolCharacters').text("-");
-        $('#NumberCharacters').text("-");
-        $('#SHA256HashValue').text("-");
-        $('#MD5HashValue').text("-");
-        $('#SHA1HashValue').text('-');
-        $('#SHA224HashValue').text('-');
-        $('#SHA384HashValue').text('-');
-        $('#SHA512HashValue').text('-');
-        $('#BLAKE2BHashValue').text('-');
-        $('#BLAKE2SHashValue').text('-');
-        $('#SHA3_224HashValue').text('-');
-        $('#SHA3_256HashValue').text('-');
-        $('#SHA3_384HashValue').text('-');
-        $('#SHA3_512HashValue').text('-');
-        $('#PasswordStrengthtextValue').text('-');
-
+        clearPasswordReport();
+        $("#MatchLocationSummary").addClass("hidden").empty();
 
         GeneratePasswordPrompt = document.getElementById("CheckPasswords");
 
         GeneratePasswordPrompt.classList.add("hidden");
         $("#HolderforAlert_checking").slideDown();
+        resetLookupProgress("#HolderforAlert_checking");
+        $("#CheckerSubmitButton").prop("disabled", true);
 
-        // PasswordCheckingInput
         var _password = document.getElementById('PasswordInput_checking').value;
+        var formData = new FormData();
+        formData.append("passwordcheckerinput", _password);
+        appendHashScope(formData);
 
-        // HTML to Server
-        $.ajax({
-                data: {
-                    passwordcheckerinput: _password
-                },
-                type: 'POST',
-                url: '/processchecker'
-            })
+        try {
+            var completed = null;
+            var failed = null;
+            var response = await lookupFetch("/processchecker-stream", formData);
 
-            // Server to HTML
-            .done(function(data) {
+            await readNdjsonStream(response, function(eventData) {
+                if (eventData.event === "complete") {
+                    completed = eventData;
+                    return;
+                }
+                if (eventData.event === "error") {
+                    failed = eventData;
+                    return;
+                }
+                updateLookupProgress("#HolderforAlert_checking", eventData);
+            });
 
-                if (data.error) {
+            if (failed) {
+                if (failed.error === "NoPasswordEntered") {
                     $("#HolderforAlert_checking").hide();
                     $("#modalCenter").modal('show');
                 } else {
-
-                    $("#HolderforAlert_checking").slideUp();
-
-                    $('#placeholderforgenerator').hide();
-
-                    $('#PasswordPlaintextValue').text(_password);
-                    $('#SHA256HashValue').text(data.SHA256Hash);
-                    $('#MD5HashValue').text(data.MD5Hash);
-                    $('#SHA1HashValue').text(data.SHA1Hash);
-                    $('#SHA224HashValue').text(data.SHA224Hash);
-                    $('#SHA384HashValue').text(data.SHA384Hash);
-                    $('#SHA512HashValue').text(data.SHA512Hash);
-                    $('#BLAKE2BHashValue').text(data.BLAKE2BHash);
-                    $('#BLAKE2SHashValue').text(data.BLAKE2SHash);
-                    $('#SHA3_224HashValue').text(data.SHA3_224Hash);
-                    $('#SHA3_256HashValue').text(data.SHA3_256Hash);
-                    $('#SHA3_384HashValue').text(data.SHA3_384Hash);
-                    $('#SHA3_512HashValue').text(data.SHA3_512Hash);
-                    $('#LowecaseCharacters').text(data.LowercaseCount);
-                    $('#UppercaseCharacters').text(data.UppercaseCount);
-                    $('#SymbolCharacters').text(data.SymbolCount);
-                    $('#NumberCharacters').text(data.NumbersCount);
-                    $('#PasswordStrengthtextValue').text(data.passwordstrength);
-
-                    AdvancedOptionsPasswordStrengthChange();
-
-                    passwordcharactersorderlocal = [];
-                    passwordcharactersorderprint = data.passwordcharactersorder
-
-                    data.passwordcharactersorder.forEach(function(element) {
-                        passwordcharactersorderlocal.push("<li>" + element + "</li>");
-                    });
-
-                    $("#passwordorderedlist").html(passwordcharactersorderlocal.join(''));
-
-                    if (data.passwordstatus == "Cracked") {
-
-                        $("#PasswordCheckerStatus").addClass("badpassword");
-                        $("#PasswordCheckerStatus").text("The hash of ' " + _password + " ' can be reversed to plaintext online and is not safe to use.");
-                        GeneratePasswordPrompt.classList.remove("hidden");
-                    } else {
-                        $("#PasswordCheckerStatus").addClass("goodpassword");
-                        $("#PasswordCheckerStatus").text("The hash of ' " + _password + " ' cannot be reversed to plaintext online and is safe to use.");
-                    }
+                    $("#lookupErrorText").text(failed.message || lookupErrorMessage(failed.error));
+                    $("#lookupError").modal('show');
                 }
-            });
-        event.preventDefault()
+                return;
+            }
+
+            if (!completed) {
+                $("#HolderforAlert_checking").hide();
+                $("#lookupError").modal('show');
+                return;
+            }
+
+            $("#HolderforAlert_checking .fa-cog").removeClass("fa-spin");
+            $("#HolderforAlert_checking .lookup-status-text").text(completed.passwordstatus === "Cracked" ? "Check finished: FAIL" : "Check finished: PASS");
+            $("#HolderforAlert_checking .lookup-progress-bar").css("width", "100%");
+            fillPasswordReport(completed, _password);
+
+            if (completed.passwordstatus == "Cracked") {
+                $("#PasswordCheckerStatus").addClass("badpassword");
+                $("#PasswordCheckerStatus").text("The hash of ' " + _password + " ' was found online and is not safe to use.");
+                GeneratePasswordPrompt.classList.remove("hidden");
+            } else {
+                $("#PasswordCheckerStatus").addClass("goodpassword");
+                $("#PasswordCheckerStatus").text("The hash of ' " + _password + " ' was not found online and is safe to use.");
+            }
+
+            if (completed.matches && completed.matches.length) {
+                var matchHtml = "<strong>Match found on:</strong><ul>";
+                completed.matches.forEach(function(match) {
+                    matchHtml += "<li>" + escapeHtml(match.site) +
+                        (match.detail ? " — " + escapeHtml(match.detail) : "") +
+                        "</li>";
+                });
+                matchHtml += "</ul>";
+                $("#MatchLocationSummary").html(matchHtml).removeClass("hidden");
+            } else {
+                $("#MatchLocationSummary")
+                    .html("<strong>PASS:</strong> no matches found on the lookups that responded. Skipped sites are listed in the status pane and report.")
+                    .removeClass("hidden");
+            }
+        } catch (error) {
+            $("#HolderforAlert_checking").hide();
+            $("#lookupError").modal('show');
+        } finally {
+            $("#CheckerSubmitButton").prop("disabled", false);
+        }
     });
 });
