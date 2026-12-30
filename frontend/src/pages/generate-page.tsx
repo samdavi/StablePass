@@ -546,7 +546,6 @@ export function GeneratePage() {
           />
         </CardContent>
       </Card>
-      <TriedPasswords attempts={triedPasswords} limit={attemptLimit} visible={running || triedPasswords.length > 0} />
       {error ? (
         <Alert variant="destructive">
           <AlertTitle>{error.includes(`${attemptLimit} passwords`) ? "Password settings are too weak" : "Could not finish"}</AlertTitle>
@@ -554,7 +553,7 @@ export function GeneratePage() {
         </Alert>
       ) : null}
       <StatusPane
-        visible={running || lines.length > 0}
+        visible={running || lines.length > 0 || triedPasswords.length > 0}
         title={statusTitle}
         subtitle={statusSubtitle}
         progress={progress}
@@ -567,7 +566,9 @@ export function GeneratePage() {
             </Button>
           ) : null
         }
-      />
+      >
+        <TriedPasswords attempts={triedPasswords} limit={attemptLimit} visible={running || triedPasswords.length > 0} embedded />
+      </StatusPane>
       {!(running || lines.length > 0 || triedPasswords.length > 0) ? (
         <Card className="animate-rise shadow-sm">
           <CardHeader>

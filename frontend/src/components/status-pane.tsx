@@ -16,9 +16,10 @@ type StatusPaneProps = {
   progress: number
   lines: StatusLine[]
   action?: ReactNode
+  children?: ReactNode
 }
 
-export function StatusPane({ visible, title, subtitle, progress, lines, action }: StatusPaneProps) {
+export function StatusPane({ visible, title, subtitle, progress, lines, action, children }: StatusPaneProps) {
   const endRef = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
@@ -43,6 +44,7 @@ export function StatusPane({ visible, title, subtitle, progress, lines, action }
       </div>
       {action ? <div className="mb-3">{action}</div> : null}
       <Progress value={progress} className="mb-4" />
+      {children ? <div className="mb-4">{children}</div> : null}
       <ScrollArea className="h-64 rounded-xl bg-zinc-950 p-3 text-sm text-zinc-100">
         <div className="grid gap-1 font-mono">
           {lines.map((line, index) => (
