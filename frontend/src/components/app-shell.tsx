@@ -93,21 +93,16 @@ export function AppShell() {
             ))}
           </nav>
           <div className="flex items-center gap-2">
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <Button variant="outline" size="icon" asChild>
-                  <a
-                    href={GITHUB_URL}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    aria-label="Contribute"
-                  >
-                    <GitHubLogo />
-                  </a>
-                </Button>
-              </TooltipTrigger>
-              <TooltipContent>Contribute</TooltipContent>
-            </Tooltip>
+            <Button variant="outline" asChild>
+              <a
+                href={GITHUB_URL}
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                <GitHubLogo />
+                <span>Contribute</span>
+              </a>
+            </Button>
             <Tooltip>
               <TooltipTrigger asChild>
                 <Button
