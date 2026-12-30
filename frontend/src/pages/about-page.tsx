@@ -61,13 +61,9 @@ export function AboutPage() {
           A tool used to keep your passwords safe.
         </h1>
         <p className="text-muted-foreground">
-          StablePass is a tool that does not let you make unsafe passwords. It started as a May 2022 BSc (Hons) Cyber
-          Security Management final-year dissertation at Bournemouth University by{" "}
-          <a className="underline-offset-4 hover:underline" href="https://www.samdavi.com/" target="_blank" rel="noreferrer">
-            Sam Davies
-          </a>
-          . The name combines <strong>Stable</strong> (firmly fixed, not likely to move or change) and{" "}
-          <strong>Pass</strong> (password) — passwords designed to stay resilient even if a site’s database is breached.
+          StablePass is a tool that does not let you make unsafe passwords. It was originally made as part of a
+          dissertation project, and creates passwords that are complex, random, and not already sitting in public leak
+          or rainbow-table lookups, so typical attacker methods are less likely to recover them.
         </p>
       </section>
 
@@ -118,7 +114,7 @@ export function AboutPage() {
           <UsersIcon className="mb-2 size-5 text-primary" />
           <CardTitle>Research behind StablePass</CardTitle>
           <CardDescription>
-            Primary user research (n = 37 everyday internet users) conducted during the Bournemouth University study
+            Primary user research (n = 37 everyday internet users) conducted during the original dissertation study
             directly shaped StablePass’s features.
           </CardDescription>
         </CardHeader>
@@ -165,10 +161,10 @@ export function AboutPage() {
             ))}
           </ul>
           <p>
-            In the original 2022 dissertation, checking passwords against leaked breach databases (beyond rainbow
-            tables) was listed as the top item for future work. The modern rewrite completes that vision — replacing the
-            original Bootstrap, jQuery, and Search-That-Hash prototype with a React interface, direct multi-source hash
-            lookups, and Have I Been Pwned k-anonymity breach checks.
+            In the original dissertation, checking passwords against leaked breach databases (beyond rainbow tables) was
+            listed as the top item for future work. The modern rewrite completes that vision — replacing the original
+            Bootstrap, jQuery, and Search-That-Hash prototype with a React interface, direct multi-source hash lookups,
+            and Have I Been Pwned k-anonymity breach checks.
           </p>
         </CardContent>
       </Card>
