@@ -14,9 +14,21 @@
 
 Unlike standard generators, every password created by StablePass is automatically checked against public leak and hash-lookup sources, including **Have I Been Pwned**, **Weakpass**, **Gromweb**, **HashDecryption**, **CrackCrypt**, and **NTLM.PW**. If a generated password’s hash is found (meaning it can be reversed to plaintext or is already known from breaches), StablePass discards it and generates a new one. Sites that time out, rate-limit, or are unavailable are skipped.
 
-![StablePass Generate Password screenshot](https://raw.githubusercontent.com/samdavi/StablePass/main/assets/Generate-Password-screenshot.png)
+![StablePass Home](https://raw.githubusercontent.com/samdavi/StablePass/main/assets/Home-screenshot.png)
 
-![StablePass Check Password screenshot](https://raw.githubusercontent.com/samdavi/StablePass/main/assets/Check-Password-screenshot.png)
+### 📸 Screenshots
+
+| Generate Password | Check Password |
+| :---: | :---: |
+| ![Generate Password](https://raw.githubusercontent.com/samdavi/StablePass/main/assets/Generate-Password-screenshot.png) | ![Check Password](https://raw.githubusercontent.com/samdavi/StablePass/main/assets/Check-Password-screenshot.png) |
+
+| Analyse Password | Understand Passwords |
+| :---: | :---: |
+| ![Analyse Password](https://raw.githubusercontent.com/samdavi/StablePass/main/assets/Analyse-Password-screenshot.png) | ![Understand Passwords](https://raw.githubusercontent.com/samdavi/StablePass/main/assets/Understand-Passwords-screenshot.png) |
+
+| Live Breach News |
+| :---: |
+| ![Live Breach News](https://raw.githubusercontent.com/samdavi/StablePass/main/assets/News-screenshot.png) |
 
 ---
 
