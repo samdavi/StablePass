@@ -195,10 +195,18 @@ export function UnderstandPage() {
         <CardContent className="grid gap-4">
           <WeakPasswordDiagram />
           <ul className="grid list-disc gap-2 pl-5 text-sm text-muted-foreground">
+            <li>
+              Research shows roughly <strong>90.5%</strong> of human-chosen passwords fall into predictable personal
+              categories (47.5% family or pets, 32% favourite teams or hobbies, 11% fantasy words), leaving only{" "}
+              <strong>9.5%</strong> truly cryptic (Yampolskiy, 2006).
+            </li>
             <li>It is likely already in a wordlist, so a dictionary attack can recover it after a leak.</li>
             <li>If the stored hash is unsalted and fast, a rainbow table can reverse it by lookup.</li>
             <li>If you reused it, one breach becomes many account takeovers.</li>
-            <li>Guessable pieces such as names, years, and keyboard walks shrink the search dramatically.</li>
+            <li>
+              Guessable pieces and small character sets shrink the search dramatically — 11 lowercase letters have
+              26¹¹ combinations, whereas 11 mixed uppercase, lowercase, numbers, and symbols expand to 102¹¹.
+            </li>
           </ul>
         </CardContent>
       </Card>
