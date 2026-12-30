@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react"
 import { Link, useLocation, useNavigate } from "react-router-dom"
-import { CheckIcon, SparklesIcon, SquareIcon } from "lucide-react"
+import { CheckIcon, ShieldAlertIcon, ShieldCheckIcon, SparklesIcon, SquareIcon } from "lucide-react"
 import { toast } from "sonner"
 
 import { GuardedAction } from "@/components/guarded-action"
@@ -507,18 +507,28 @@ export function GeneratePage() {
             {running ? "Pending check" : result?.password || "Your generated password will appear here."}
           </div>
           {result?.password && !running ? (
-            <Alert>
-              <AlertTitle>
-                {compliesWithBestPractices
-                  ? "This password complies with best practices"
-                  : "This password was accepted"}
-              </AlertTitle>
-              <AlertDescription>
-                {compliesWithBestPractices
-                  ? "This password cannot be cracked. The selected leak sources did not find it."
-                  : "This password cannot be cracked. The selected leak sources did not find it. It does not meet the recommended length and character mix."}
-              </AlertDescription>
-            </Alert>
+            <div className="grid gap-3">
+              <Alert variant="success">
+                <ShieldCheckIcon />
+                <AlertTitle>This password was not found in rainbow tables and is safe to use</AlertTitle>
+                <AlertDescription>
+                  The selected leak and rainbow-table sources did not find or reverse this password.
+                </AlertDescription>
+              </Alert>
+              <Alert variant={compliesWithBestPractices ? "success" : "destructive"}>
+                {compliesWithBestPractices ? <ShieldCheckIcon /> : <ShieldAlertIcon />}
+                <AlertTitle>
+                  {compliesWithBestPractices
+                    ? "This password complies with best practices"
+                    : "This password does not comply with best practices"}
+                </AlertTitle>
+                <AlertDescription>
+                  {compliesWithBestPractices
+                    ? "It meets the recommended length and character mix."
+                    : "It does not meet the recommended length and character mix."}
+                </AlertDescription>
+              </Alert>
+            </div>
           ) : (
             <p className="text-sm text-muted-foreground">{running ? "Pending check" : "-"}</p>
           )}

@@ -1,6 +1,6 @@
 import { useRef, useState } from "react"
 import { useLocation } from "react-router-dom"
-import { EyeIcon, EyeOffIcon, SearchIcon, SquareIcon } from "lucide-react"
+import { EyeIcon, EyeOffIcon, SearchIcon, ShieldAlertIcon, ShieldCheckIcon, SquareIcon } from "lucide-react"
 import { toast } from "sonner"
 
 import { GuardedAction } from "@/components/guarded-action"
@@ -29,6 +29,7 @@ import { downloadTextFile, escapeHtml, labeledFilename, printHtml } from "@/lib/
 import { useLookupSession } from "@/lib/lookup-session"
 import { readStoredLookupSites, storeLookupSites } from "@/lib/lookup-sites"
 import { formatLookupSourceList, publicLookupSourceNames } from "@/lib/lookup-sources"
+import { passwordStrength } from "@/lib/password"
 
 export function CheckPage() {
   const { hashTypes, lookupSites, ready } = useBootstrap()
@@ -215,6 +216,8 @@ export function CheckPage() {
   }
 
   const cracked = result?.passwordstatus === "Cracked"
+  const checkedStrength = password ? passwordStrength(password) : ""
+  const compliesWithBestPractices = checkedStrength === "Strong Password"
   const canExport = Boolean(result && password)
 
   return (
@@ -350,14 +353,34 @@ export function CheckPage() {
             </Button>
           </div>
           {result ? (
-            <Alert variant={cracked ? "destructive" : "default"}>
-              <AlertTitle>{cracked ? "This password is not safe to use" : "No match found"}</AlertTitle>
-              <AlertDescription>
-                {cracked
-                  ? "The hash was found online. Replace this password with a newly generated one."
-                  : "The sources that responded did not reverse this password. Skipped sites are listed below."}
-              </AlertDescription>
-            </Alert>
+            <div className="grid gap-3">
+              <Alert variant={cracked ? "destructive" : "success"}>
+                {cracked ? <ShieldAlertIcon /> : <ShieldCheckIcon />}
+                <AlertTitle>
+                  {cracked
+                    ? "This password is not safe to use"
+                    : "This password was not found in rainbow tables and is safe to use"}
+                </AlertTitle>
+                <AlertDescription>
+                  {cracked
+                    ? "The hash was found online. Replace this password with a newly generated one."
+                    : "The sources that responded did not reverse this password. Skipped sites are listed below."}
+                </AlertDescription>
+              </Alert>
+              <Alert variant={compliesWithBestPractices ? "success" : "destructive"}>
+                {compliesWithBestPractices ? <ShieldCheckIcon /> : <ShieldAlertIcon />}
+                <AlertTitle>
+                  {compliesWithBestPractices
+                    ? "This password complies with best practices"
+                    : "This password does not comply with best practices"}
+                </AlertTitle>
+                <AlertDescription>
+                  {compliesWithBestPractices
+                    ? "It meets the recommended length and character mix."
+                    : "It does not meet the recommended length and character mix."}
+                </AlertDescription>
+              </Alert>
+            </div>
           ) : (
             <p className="text-sm text-muted-foreground">{running ? "Pending check" : "-"}</p>
           )}
