@@ -38,7 +38,7 @@ export function NewsPage() {
   const year = payload?.biggestYear ?? new Date().getFullYear()
 
   return (
-    <div className="grid gap-6">
+    <div className="grid min-w-0 grid-cols-1 gap-6">
       <section className="animate-rise grid gap-3">
         <p className="text-sm font-medium text-primary">News</p>
         <h1 className="max-w-3xl text-3xl font-semibold tracking-tight sm:text-4xl lg:text-5xl">

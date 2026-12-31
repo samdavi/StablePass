@@ -34,7 +34,10 @@ export function PerformanceNotice() {
         if (!open) closeNotice()
       }}
     >
-      <DialogContent className="sm:max-w-lg">
+      <DialogContent
+        className="sm:max-w-lg"
+        onCloseAutoFocus={(event) => event.preventDefault()}
+      >
         <DialogHeader>
           <DialogTitle>Performance Notice</DialogTitle>
           <DialogDescription className="sr-only">

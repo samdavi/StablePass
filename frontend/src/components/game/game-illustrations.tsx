@@ -410,11 +410,11 @@ export function ScrollytellingIntroStage({ onContinue }: { onContinue?: () => vo
       <div className="relative pt-2 pb-16">
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute top-[36px] right-[16.6%] left-[16.6%] h-1 -translate-y-1/2 rounded-full border-t-2 border-dashed border-border sm:top-[40px]"
+          className="pointer-events-none absolute top-[32px] right-[16.6%] left-[16.6%] h-1 -translate-y-1/2 rounded-full border-t-2 border-dashed border-border sm:top-[40px]"
         />
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute top-[36px] left-[16.6%] h-1 -translate-y-1/2 origin-left rounded-full bg-gradient-to-r from-sky-500 via-primary to-emerald-500 sm:top-[40px]"
+          className="pointer-events-none absolute top-[32px] left-[16.6%] h-1 -translate-y-1/2 origin-left rounded-full bg-gradient-to-r from-sky-500 via-primary to-emerald-500 sm:top-[40px]"
           style={{ width: `${66.8 * progress}%` }}
         />
 
@@ -461,10 +461,10 @@ export function ScrollytellingIntroStage({ onContinue }: { onContinue?: () => vo
           {/* Stage 3 + Mini 2-column x 2-row Excel Database Table */}
           <div className="flex min-w-0 flex-col items-center gap-2 text-center">
             <div
-              className={`flex size-12 items-center justify-center rounded-2xl border-2 bg-background shadow-sm transition-all sm:size-16 ${
+              className={`flex size-12 items-center justify-center rounded-2xl border-2 shadow-sm transition-all sm:size-16 ${
                 dbActive
-                  ? "scale-110 border-emerald-500 bg-emerald-500/15 text-emerald-600 ring-4 ring-emerald-500/20 dark:text-emerald-400"
-                  : "border-emerald-500/40 text-emerald-600/80 dark:text-emerald-400/80"
+                  ? "scale-110 border-emerald-500 bg-emerald-50 text-emerald-600 ring-4 ring-emerald-500/20 dark:bg-emerald-950 dark:text-emerald-400"
+                  : "border-emerald-500/40 bg-background text-emerald-600/80 dark:text-emerald-400/80"
               }`}
             >
               <DatabaseIcon className="size-6 sm:size-8" />
@@ -690,6 +690,7 @@ export function ParallaxUniverseBackdrop({ levelIndex }: { levelIndex: number })
     }
 
     const onPointerMove = (e: PointerEvent) => {
+      if (window.innerWidth < 768) return
       const nx = e.clientX / window.innerWidth - 0.5
       const ny = e.clientY / window.innerHeight - 0.5
       if (midRef.current) {

@@ -54,7 +54,7 @@ const generatorGaps = [
 
 export function AboutPage() {
   return (
-    <div className="grid gap-8">
+    <div className="grid min-w-0 grid-cols-1 gap-8">
       <section className="animate-rise grid max-w-3xl gap-3">
         <p className="text-sm font-medium text-primary">About</p>
         <h1 className="text-3xl font-semibold tracking-tight sm:text-4xl lg:text-5xl">

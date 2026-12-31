@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
+import html as html_lib
 import json
 import os
+import re
 
-from flask import Response, send_from_directory
+from flask import Response, request, send_from_directory
 
 from .config import FRONTEND_DIST, MAX_GENERATION_ATTEMPTS, env_yes
 from .guidelines import get_guidelines
@@ -14,6 +16,46 @@ from .request_guard import ensure_csrf_token
 
 ASSET_CACHE = "public, max-age=31536000, immutable"
 HTML_CACHE = "no-store, no-cache, must-revalidate, max-age=0"
+SITE_ORIGIN = "https://stablepass.com"
+
+ROUTE_META = {
+    "/": (
+        "StablePass — Rainbow-Table-Safe Password Generator, Leak Checker & Analyser",
+        "Generate strong, rainbow-table-safe passwords checked against Have I Been Pwned and public hash-lookup sources, check leaked passwords, analyse strength across 48 checks, and learn password security.",
+    ),
+    "/generate": (
+        "Generate a Secure Password — StablePass",
+        "Create random, memorable, or pronounceable passwords automatically verified against Have I Been Pwned and public rainbow-table hash lookup sources.",
+    ),
+    "/check": (
+        "Check Leaked & Cracked Passwords — StablePass",
+        "Check whether a password appears in public data breaches or reverse-hash rainbow tables across Have I Been Pwned, Weakpass, Gromweb, and more.",
+    ),
+    "/analyse": (
+        "Password Strength Analyser (48 Checks) — StablePass",
+        "Analyse password strength locally against 7 pillars of weakness patterns, NIST SP 800-63B-4, OWASP, CISA, and NCSC guidelines, plus estimated attacker cracking times.",
+    ),
+    "/understand": (
+        "Understand Password Hashing, Salts & Attacks — StablePass",
+        "A clear beginner-friendly guide to password hashing, rainbow tables, dictionary attacks, credential stuffing, phishing, and NIST/OWASP password guidance.",
+    ),
+    "/quiz": (
+        "Crack the Vault — Interactive Password Security Quiz | StablePass",
+        "Learn how password hashing, SQL injection hash leaks, rainbow tables, and credential stuffing work in a free 7-stage interactive quiz with a downloadable PDF certificate.",
+    ),
+    "/news": (
+        "Live Data Breach & Password Leak News — StablePass",
+        "Track live Have I Been Pwned breach figures and the latest cybersecurity data-breach headlines in one place.",
+    ),
+    "/about": (
+        "About StablePass — Open-Source Password Security Tool",
+        "Learn how StablePass works, why it was built, and how it protects your privacy without storing passwords.",
+    ),
+    "/contact": (
+        "Contact — StablePass",
+        "Send feedback, report an issue, or contribute to StablePass on GitHub.",
+    ),
+}
 
 
 def frontend_ready():
@@ -31,10 +73,60 @@ def _bootstrap_payload():
     }
 
 
+def _inject_route_meta(html_text: str) -> str:
+    req_path = (request.path or "/").rstrip("/") or "/"
+    if req_path not in ROUTE_META:
+        return html_text
+    title, description = ROUTE_META[req_path]
+    canonical = f"{SITE_ORIGIN}{req_path}"
+    safe_title = html_lib.escape(title, quote=True)
+    safe_desc = html_lib.escape(description, quote=True)
+    safe_canonical = html_lib.escape(canonical, quote=True)
+
+    html_text = re.sub(r"<title>.*?</title>", lambda _: f"<title>{safe_title}</title>", html_text, count=1, flags=re.S)
+    html_text = re.sub(
+        r'<meta\s+name="description"\s+content="[^"]*"\s*/?>',
+        lambda _: f'<meta name="description" content="{safe_desc}" />',
+        html_text,
+        count=1,
+        flags=re.S,
+    )
+    html_text = re.sub(
+        r'<link\s+rel="canonical"\s+href="[^"]*"\s*/?>',
+        lambda _: f'<link rel="canonical" href="{safe_canonical}" />',
+        html_text,
+        count=1,
+        flags=re.S,
+    )
+    html_text = re.sub(
+        r'<meta\s+property="og:title"\s+content="[^"]*"\s*/?>',
+        lambda _: f'<meta property="og:title" content="{safe_title}" />',
+        html_text,
+        count=1,
+        flags=re.S,
+    )
+    html_text = re.sub(
+        r'<meta\s+property="og:description"\s+content="[^"]*"\s*/?>',
+        lambda _: f'<meta property="og:description" content="{safe_desc}" />',
+        html_text,
+        count=1,
+        flags=re.S,
+    )
+    html_text = re.sub(
+        r'<meta\s+property="og:url"\s+content="[^"]*"\s*/?>',
+        lambda _: f'<meta property="og:url" content="{safe_canonical}" />',
+        html_text,
+        count=1,
+        flags=re.S,
+    )
+    return html_text
+
+
 def _serve_index(status=200):
     index_path = os.path.join(FRONTEND_DIST, "index.html")
     with open(index_path, encoding="utf-8") as handle:
         html = handle.read()
+    html = _inject_route_meta(html)
     payload = json.dumps(_bootstrap_payload(), separators=(",", ":")).replace("<", "\\u003c")
     snippet = f"<script>window.__STABLEPASS_BOOTSTRAP__={payload}</script>"
     if "</head>" in html:
