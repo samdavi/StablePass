@@ -1,4 +1,5 @@
-import { BrowserRouter, Navigate, Route, Routes, useLocation } from "react-router-dom"
+import { lazy, Suspense } from "react"
+import { createBrowserRouter, Navigate, RouterProvider, useLocation } from "react-router-dom"
 
 import { AppShell } from "@/components/app-shell"
 import { ScrollToTop } from "@/components/scroll-to-top"
@@ -14,35 +15,69 @@ import { NewsPage } from "@/pages/news-page"
 import { NotFoundPage } from "@/pages/not-found-page"
 import { UnderstandPage } from "@/pages/understand-page"
 
-export function App() {
+const GamePage = lazy(() => import("@/pages/game-page"))
+
+function RootLayout() {
   return (
-    <TooltipProvider>
-      <BootstrapProvider>
-        <BrowserRouter>
-          <ScrollToTop />
-          <Routes>
-            <Route element={<AppShell />}>
-              <Route path="/" element={<HomePage />} />
-              <Route path="/generate" element={<GeneratePage />} />
-              <Route path="/check" element={<CheckPage />} />
-              <Route path="/analyse" element={<AnalyzePage />} />
-              <Route path="/analyze" element={<AnalyzeRedirect />} />
-              <Route path="/understand" element={<UnderstandPage />} />
-              <Route path="/news" element={<NewsPage />} />
-              <Route path="/about" element={<AboutPage />} />
-              <Route path="/contact" element={<ContactPage />} />
-              <Route path="*" element={<NotFoundPage />} />
-            </Route>
-          </Routes>
-        </BrowserRouter>
-      </BootstrapProvider>
-    </TooltipProvider>
+    <>
+      <ScrollToTop />
+      <AppShell />
+    </>
   )
 }
 
 function AnalyzeRedirect() {
   const location = useLocation()
-  return <Navigate to={{ pathname: "/analyse", search: location.search, hash: location.hash }} replace state={location.state} />
+  return (
+    <Navigate
+      to={{ pathname: "/analyse", search: location.search, hash: location.hash }}
+      replace
+      state={location.state}
+    />
+  )
+}
+
+const router = createBrowserRouter([
+  {
+    element: <RootLayout />,
+    children: [
+      { path: "/", element: <HomePage /> },
+      { path: "/generate", element: <GeneratePage /> },
+      { path: "/check", element: <CheckPage /> },
+      { path: "/analyse", element: <AnalyzePage /> },
+      { path: "/analyze", element: <AnalyzeRedirect /> },
+      { path: "/understand", element: <UnderstandPage /> },
+      {
+        path: "/quiz",
+        element: (
+          <Suspense
+            fallback={
+              <div className="grid place-items-center py-20 text-sm text-muted-foreground">
+                Loading Crack the Vault…
+              </div>
+            }
+          >
+            <GamePage />
+          </Suspense>
+        ),
+      },
+      { path: "/play", element: <Navigate to="/quiz" replace /> },
+      { path: "/news", element: <NewsPage /> },
+      { path: "/about", element: <AboutPage /> },
+      { path: "/contact", element: <ContactPage /> },
+      { path: "*", element: <NotFoundPage /> },
+    ],
+  },
+])
+
+export function App() {
+  return (
+    <TooltipProvider>
+      <BootstrapProvider>
+        <RouterProvider router={router} />
+      </BootstrapProvider>
+    </TooltipProvider>
+  )
 }
 
 export default App

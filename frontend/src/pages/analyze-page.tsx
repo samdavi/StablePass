@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from "react"
+import { useEffect, useMemo, useRef, useState } from "react"
 import { useLocation, useNavigate } from "react-router-dom"
 import {
   ChevronDownIcon,
@@ -25,9 +25,10 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { formatAnalyzeReport } from "@/lib/analyze-report"
-import { errorMessage, isAbortError, postAnalyzeStream, type AnalyzeResult } from "@/lib/api"
+import { errorMessage, errorTitle, isAbortError, postAnalyzeStream, type AnalyzeResult } from "@/lib/api"
 import { useBootstrap } from "@/lib/bootstrap"
 import { buildStyledReportHtml, downloadTextFile, labeledFilename, printHtml } from "@/lib/export-result"
+import { launchConfettiFromElement } from "@/lib/confetti"
 import { hashFieldsFromTypes } from "@/lib/hash-fields"
 import { passwordLayoutRows } from "@/lib/password"
 
@@ -55,6 +56,109 @@ function isGuessingTimeSafe(value?: string) {
   }
   const lower = value.toLowerCase()
   return lower.includes("centuries") || lower.includes("years")
+}
+
+interface ScoreTier {
+  label: string
+  taglines: string[]
+  variant: "success" | "warning" | "destructive"
+}
+
+function scoreTierFor(score: number): ScoreTier {
+  if (score >= 95) {
+    return {
+      label: "Unbothered",
+      taglines: [
+        "Hackers looked at this, sighed, and went outside to touch grass.",
+        "Even a quantum computer just closed its laptop and walked away.",
+        "You didn't just lock the door — you built a fortress and hid the map.",
+        "Brute-force tools are filing a formal complaint about this one.",
+      ],
+      variant: "success",
+    }
+  }
+  if (score >= 85) {
+    return {
+      label: "Certified Tank",
+      taglines: [
+        "You actually read the security memo. Rare W.",
+        "Attackers just checked the math and decided to bother someone else.",
+        "Built like a brick wall. Your password manager is proud of you.",
+        "A GPU farm looked at this and quietly went back to mining crypto.",
+      ],
+      variant: "success",
+    }
+  }
+  if (score >= 75) {
+    return {
+      label: "Pretty Tough",
+      taglines: [
+        "Your password manager is nodding approvingly right now.",
+        "Solid work — only a very caffeinated cracking rig has a shot.",
+        "Definitely not the low-hanging fruit attackers are hoping for.",
+        "Respectable! A couple extra random characters would make it legendary.",
+      ],
+      variant: "success",
+    }
+  }
+  if (score >= 60) {
+    return {
+      label: "So Close",
+      taglines: [
+        "One sticky note away from greatness — give it a few more random characters.",
+        "Like locking your front door… but leaving the bathroom window cracked.",
+        "Good instincts, just a little too friendly to rule-based crackers.",
+        "Almost there! Stretch it out a bit and drop the predictable bits.",
+      ],
+      variant: "warning",
+    }
+  }
+  if (score >= 45) {
+    return {
+      label: "Bold Strategy",
+      taglines: [
+        "Counting on hackers having a really slow Tuesday, are we?",
+        "Could survive a bored cousin, not an actual password cracker.",
+        "Strong enough to confuse you, predictable enough to delight Hashcat.",
+        "It's giving 'I added an exclamation mark at the end so it's fine.'",
+      ],
+      variant: "warning",
+    }
+  }
+  if (score >= 30) {
+    return {
+      label: "Yikes",
+      taglines: [
+        "A bored teenager with a laptop just thanked you personally.",
+        "A dictionary attack just finished before its coffee got warm.",
+        "This password is basically a spare key hidden right under the doormat.",
+        "Hashcat didn't even break a sweat on this one.",
+      ],
+      variant: "destructive",
+    }
+  }
+  if (score >= 15) {
+    return {
+      label: "Paper Shield",
+      taglines: [
+        "Your toaster's default PIN is quietly judging you right now.",
+        "This isn't a password, it's a welcome mat with your Wi-Fi details on it.",
+        "A luggage lock and a paperclip put up more of a fight than this.",
+        "Please tell me this isn't protecting anything with your bank card on it.",
+      ],
+      variant: "destructive",
+    }
+  }
+  return {
+    label: "Instant Regret",
+    taglines: [
+      "Hackers didn't even crack it — they just guessed it while yawning.",
+      "Cracked before you even finished lifting your finger off Enter.",
+      "You didn't just leave the key in the lock — you propped the door open.",
+      "Speedrun world record for getting compromised. Replace this immediately.",
+    ],
+    variant: "destructive",
+  }
 }
 
 function placeholder(value?: string | number | null, waiting = "-") {
@@ -120,7 +224,7 @@ function SecretField({
             data-1p-ignore="true"
             data-form-type="other"
             aria-invalid={invalid}
-            className={`h-11 w-full pr-10 font-mono text-base ${visible ? "" : "password-mask"} ${invalid ? "field-invalid-input" : ""}`}
+            className={`h-11 w-full pr-10 font-mono text-base placeholder:font-sans placeholder:text-sm ${visible ? "" : "password-mask"} ${invalid ? "field-invalid-input" : ""}`}
           />
           <button
             type="button"
@@ -187,6 +291,11 @@ export function AnalyzePage() {
   const [overviewOpen, setOverviewOpen] = useState(false)
   const [running, setRunning] = useState(false)
   const [result, setResult] = useState<AnalyzeResult | null>(prefilledAnalysis)
+  const [resultTick, setResultTick] = useState(() => (prefilledAnalysis ? 1 : 0))
+  const lastTaglineRef = useRef<string>("")
+  const passwordBoxRef = useRef<HTMLDivElement | null>(null)
+  const pendingConfettiTickRef = useRef<number | null>(null)
+  const celebratedTickRef = useRef<number>(0)
   const [error, setError] = useState("")
   const [showInvalid, setShowInvalid] = useState(false)
   const [saveOpen, setSaveOpen] = useState(false)
@@ -293,6 +402,79 @@ export function AnalyzePage() {
     setExpandedCompliance((current) => ({ ...current, [source]: !current[source] }))
   }
 
+  const scoreInfo = useMemo(() => {
+    if (!hasResult || !result) {
+      return null
+    }
+    const length = result.counts?.length ?? 0
+    const entropy = result.entropyBits ?? 0
+    const entropyScore = Math.min(35, Math.round((entropy / 80) * 35))
+    const complianceScore = totalChecks > 0 ? Math.round((passedCount / totalChecks) * 25) : 0
+    const patternScore = checkGroups ? Math.max(0, 25 - failedPatternChecks.length * 7) : 25
+    const guessingPassed = guessingScenarios ? guessingScenarios.filter((s) => s.passed).length : 0
+    const guessingScore = guessingScenarios ? Math.round((guessingPassed / guessingScenarios.length) * 15) : 0
+    let score = entropyScore + complianceScore + patternScore + guessingScore
+    if (length < 6) {
+      score = Math.min(score, 15)
+    } else if (entropy < 20) {
+      score = Math.min(score, 20)
+    }
+    if (!result.strong) {
+      score = Math.min(score, 74)
+    }
+    score = Math.max(0, Math.min(100, score))
+    const tier = scoreTierFor(score)
+    const candidates = tier.taglines.filter((line) => line !== lastTaglineRef.current)
+    const pool = candidates.length ? candidates : tier.taglines
+    const tagline = pool[Math.floor(Math.random() * pool.length)]
+    lastTaglineRef.current = tagline
+    return {
+      score,
+      label: tier.label,
+      tagline,
+      variant: tier.variant,
+    }
+  }, [hasResult, result, resultTick, totalChecks, passedCount, checkGroups, failedPatternChecks.length, guessingScenarios])
+
+  useEffect(() => {
+    if (!scoreInfo || scoreInfo.score < 85 || resultTick <= 0 || celebratedTickRef.current === resultTick) {
+      return
+    }
+    pendingConfettiTickRef.current = resultTick
+
+    const target = passwordBoxRef.current
+    if (!target) {
+      return
+    }
+
+    const fireIfPending = () => {
+      if (pendingConfettiTickRef.current === resultTick && celebratedTickRef.current !== resultTick) {
+        celebratedTickRef.current = resultTick
+        pendingConfettiTickRef.current = null
+        launchConfettiFromElement(target)
+      }
+    }
+
+    const rect = target.getBoundingClientRect()
+    const inViewNow = rect.top >= 0 && rect.bottom <= window.innerHeight
+    if (inViewNow) {
+      fireIfPending()
+      return
+    }
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((entry) => entry.isIntersecting)) {
+          fireIfPending()
+          observer.disconnect()
+        }
+      },
+      { threshold: 0.5 }
+    )
+    observer.observe(target)
+    return () => observer.disconnect()
+  }, [scoreInfo, resultTick])
+
   const summary = useMemo(() => {
     if (!result?.passwordstrength) {
       return running
@@ -304,10 +486,13 @@ export function AnalyzePage() {
       : "This password does not meet the current published guidance or contains predictable patterns."
   }, [result, running])
 
-  function showError(message: string) {
+  const [errorHeading, setErrorHeading] = useState("Could not analyse")
+
+  function showError(message: string, title = "Could not analyse") {
     setError(message)
+    setErrorHeading(title)
     if (message) {
-      toast.error(message)
+      toast.error(title, { description: message, duration: 6000 })
     }
   }
 
@@ -340,7 +525,7 @@ export function AnalyzePage() {
           if (payload.error || payload.event === "error") {
             failed = true
             setResult(null)
-            showError(errorMessage(payload.error, payload.message))
+            showError(errorMessage(payload.error, payload.message), errorTitle(payload.error))
             return
           }
           Object.assign(collected, payload)
@@ -349,6 +534,7 @@ export function AnalyzePage() {
       )
       if (!failed && !controller.signal.aborted) {
         setResult(collected)
+        setResultTick((current) => current + 1)
       }
     } catch (caught) {
       if (!isAbortError(caught)) {
@@ -444,7 +630,7 @@ export function AnalyzePage() {
               Password
             </Label>
             <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
-              <div className="relative min-w-0 flex-1">
+              <div ref={passwordBoxRef} className="relative min-w-0 flex-1">
                 <Input
                   id="analyze-secret"
                   name="analyze-secret"
@@ -469,7 +655,7 @@ export function AnalyzePage() {
                   data-1p-ignore="true"
                   data-form-type="other"
                   aria-invalid={showInvalid && missingPassword}
-                  className={`h-11 w-full pr-10 font-mono text-base ${passwordVisible ? "" : "password-mask"} ${showInvalid && missingPassword ? "field-invalid-input" : ""}`}
+                  className={`h-11 w-full pr-10 font-mono text-base placeholder:font-sans placeholder:text-sm ${passwordVisible ? "" : "password-mask"} ${showInvalid && missingPassword ? "field-invalid-input" : ""}`}
                 />
                 <button
                   type="button"
@@ -480,7 +666,7 @@ export function AnalyzePage() {
                   {passwordVisible ? <EyeIcon className="size-4" /> : <EyeOffIcon className="size-4" />}
                 </button>
               </div>
-              <div className="flex shrink-0 gap-2">
+              <div className="flex flex-wrap shrink-0 gap-2">
                 <GuardedAction blocked={!running && (!ready || missingPassword)} onBlocked={markAnalyzeInvalid}>
                   <Button
                     type="button"
@@ -532,15 +718,31 @@ export function AnalyzePage() {
           {error ? (
             <Alert variant="destructive">
               <ShieldAlertIcon />
-              <AlertTitle>Could not analyse</AlertTitle>
+              <AlertTitle>{errorHeading}</AlertTitle>
               <AlertDescription>{error}</AlertDescription>
             </Alert>
           ) : null}
 
-          <Alert variant={empty ? "default" : result?.strong ? "success" : "destructive"}>
+          <Alert variant={empty ? "default" : scoreInfo?.variant ?? (result?.strong ? "success" : "destructive")}>
             {!empty ? (result?.strong ? <ShieldCheckIcon /> : <ShieldAlertIcon />) : null}
-            <AlertTitle>{result?.passwordstrength || (running ? "Pending check" : "Ready to analyse")}</AlertTitle>
-            <AlertDescription>{summary}</AlertDescription>
+            <AlertTitle className="flex flex-wrap items-center justify-between gap-2">
+              <span>{result?.passwordstrength || (running ? "Pending check" : "Ready to analyse")}</span>
+              {scoreInfo ? (
+                <span className="inline-flex items-center gap-1.5 rounded-full border border-current/25 bg-background/60 px-2.5 py-0.5 text-xs font-semibold tabular-nums">
+                  <span>{scoreInfo.score} / 100</span>
+                  <span className="opacity-70">·</span>
+                  <span>{scoreInfo.label}</span>
+                </span>
+              ) : null}
+            </AlertTitle>
+            <AlertDescription>
+              <div className="grid gap-1.5">
+                {scoreInfo ? (
+                  <p className="font-medium italic">“{scoreInfo.tagline}”</p>
+                ) : null}
+                <p>{summary}</p>
+              </div>
+            </AlertDescription>
             {result && !result.strong ? (
               <div className="mt-3 group-has-[>svg]/alert:col-start-2">
                 <Button type="button" onClick={goToGenerate}>

@@ -20,6 +20,7 @@ import { Progress } from "@/components/ui/progress"
 import {
   appendLookupSettings,
   errorMessage,
+  errorTitle,
   isAbortError,
   postLookupStream,
   type HashScope,
@@ -73,10 +74,13 @@ export function CheckPage() {
   const missingLookupSites = selectedLookupSites.length === 0
   const checkBlocked = missingPassword || missingHashTypes || missingLookupSites
 
-  function showError(message: string) {
+  const [errorHeading, setErrorHeading] = useState("Could not finish")
+
+  function showError(message: string, title = "Could not finish") {
     setError(message)
+    setErrorHeading(title)
     if (message) {
-      toast.error(message)
+      toast.error(title, { description: message, duration: 6000 })
     }
   }
 
@@ -165,7 +169,7 @@ export function CheckPage() {
         return
       }
       if (outcome.failed) {
-        showError(errorMessage(outcome.failed.error, outcome.failed.message))
+        showError(errorMessage(outcome.failed.error, outcome.failed.message), errorTitle(outcome.failed.error))
         return
       }
       if (!outcome.completed) {
@@ -247,7 +251,7 @@ export function CheckPage() {
   const canExport = Boolean(result && password)
 
   return (
-    <div className="grid gap-6">
+    <div className="grid min-w-0 grid-cols-1 gap-6">
       <section className="animate-rise grid gap-3">
         <p className="text-sm font-medium text-primary">Leaked password checker</p>
         <h1 className="max-w-3xl text-3xl font-semibold tracking-tight sm:text-4xl lg:text-5xl">
@@ -268,15 +272,15 @@ export function CheckPage() {
         note="The password is not stored. Sites that time out are skipped. Fast stops at the first match; Complete checks every selected source."
       />
 
-      <Card className="animate-rise shadow-sm">
+      <Card className="animate-rise min-w-0 shadow-sm">
         <CardHeader>
           <CardTitle>Check a password</CardTitle>
           <CardDescription>
             The password is hashed for this check and is not stored. Fast stops at the first leak; Complete checks every selected source.
           </CardDescription>
         </CardHeader>
-        <CardContent className="grid gap-5">
-          <div className="grid gap-2">
+        <CardContent className="grid min-w-0 grid-cols-1 gap-5">
+          <div className="grid min-w-0 grid-cols-1 gap-2">
             <Label htmlFor="check-secret" className={showInvalid && missingPassword ? "field-invalid" : undefined}>
               Password
             </Label>
@@ -305,7 +309,7 @@ export function CheckPage() {
                   data-1p-ignore="true"
                   data-form-type="other"
                   aria-invalid={showInvalid && missingPassword}
-                  className={`h-11 w-full pr-10 font-mono text-base ${visible ? "" : "password-mask"} ${showInvalid && missingPassword ? "field-invalid-input" : ""}`}
+                  className={`h-11 w-full pr-10 font-mono text-base placeholder:font-sans placeholder:text-sm ${visible ? "" : "password-mask"} ${showInvalid && missingPassword ? "field-invalid-input" : ""}`}
                 />
                 <button
                   type="button"
@@ -316,7 +320,7 @@ export function CheckPage() {
                   {visible ? <EyeIcon className="size-4" /> : <EyeOffIcon className="size-4" />}
                 </button>
               </div>
-              <div className="flex shrink-0 gap-2">
+              <div className="flex flex-wrap shrink-0 gap-2">
                 <GuardedAction blocked={!running && (!ready || checkBlocked)} onBlocked={markCheckInvalid}>
                   <Button
                     type="button"
@@ -357,7 +361,7 @@ export function CheckPage() {
           {error ? (
             <Alert variant="destructive">
               <ShieldAlertIcon />
-              <AlertTitle>Could not finish</AlertTitle>
+              <AlertTitle>{errorHeading}</AlertTitle>
               <AlertDescription>{error}</AlertDescription>
             </Alert>
           ) : null}
@@ -410,18 +414,18 @@ export function CheckPage() {
             }}
           />
 
-          <div className="rounded-xl border bg-muted/20">
+          <div className="min-w-0 overflow-hidden rounded-xl border bg-muted/20">
             <button
               type="button"
               onClick={() => setProgressOpen((current) => !current)}
-              className="grid w-full gap-2 px-4 py-3 text-left transition-colors hover:bg-muted/40"
+              className="grid w-full min-w-0 grid-cols-1 gap-2 px-4 py-3 text-left transition-colors hover:bg-muted/40"
             >
-              <div className="flex items-center justify-between gap-3">
-                <div className="min-w-0">
+              <div className="flex min-w-0 items-center justify-between gap-3">
+                <div className="min-w-0 flex-1">
                   <p className="text-sm font-medium">
                     {running || lines.length > 0 ? statusTitle : "Lookup progress"}
                   </p>
-                  <p className="truncate text-xs text-muted-foreground">
+                  <p className="text-xs text-muted-foreground sm:truncate">
                     {running || lines.length > 0
                       ? statusSubtitle
                       : "Site checks and live lookup details run here when you check a password."}

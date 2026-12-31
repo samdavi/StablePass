@@ -29,7 +29,7 @@ export function NewsTicker() {
   const loop = headlines.length ? [...headlines, ...headlines] : []
 
   return (
-    <div className="news-ticker border-t border-border/70 bg-background/55 backdrop-blur-xl" aria-label="Breach and password leak headlines">
+    <div className="news-ticker border-t border-border/80 bg-background" aria-label="Breach and password leak headlines">
       <Link to="/news" className="news-ticker-news">
         <NewspaperIcon className="size-3.5" />
         News

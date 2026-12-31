@@ -10,5 +10,4 @@ instance
 frontend/node_modules
 frontend/dist
 frontend/dist-ssr
-assets/logo-pack
 **/.DS_Store

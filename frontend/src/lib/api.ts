@@ -339,6 +339,20 @@ export async function loadBootstrap(): Promise<BootstrapData> {
   return hydrateBootstrap(data)
 }
 
+export function errorTitle(code?: string) {
+  switch (code) {
+    case "RateLimited":
+    case "Busy":
+      return "Rate Limited"
+    case "NoSafePasswordFound":
+      return "Password settings are too weak"
+    case "TimedOut":
+      return "Lookup timed out"
+    default:
+      return "Could not finish"
+  }
+}
+
 export function errorMessage(code?: string, fallback?: string) {
   if (fallback) {
     return fallback
@@ -359,9 +373,9 @@ export function errorMessage(code?: string, fallback?: string) {
     case "NoSafePasswordFound":
       return "StablePass tried 10 passwords with these settings and every one was found or reversed online. The complexity is very low and easily reversible. Increase the length and include uppercase letters, lowercase letters, numbers, and symbols."
     case "RateLimited":
-      return "Too many lookups were sent from this connection. Wait a minute and try again."
+      return "You currently have another scan running or hit the lookup limit. Please wait for it to finish, manually cancel it, or wait a minute and try again."
     case "Busy":
-      return "A lookup is already running from this connection. Stop it, or close the other StablePass window, then try again."
+      return "You currently have another scan running. Please wait for that one to finish or manually cancel it before starting a new one."
     case "Stopped":
       return "Lookup stopped."
     case "Forbidden":
@@ -573,6 +587,46 @@ export async function postAnalyzeStream(
   } finally {
     signal?.removeEventListener("abort", abortReader)
   }
+}
+
+export type ReverseHashResult = {
+  found?: boolean
+  plaintext?: string
+  hashType?: string
+  source?: string
+  error?: string
+  message?: string
+}
+
+export async function postReverseHash(hash: string, hashType?: string): Promise<ReverseHashResult> {
+  const response = await fetch("/api/game/reverse-hash", {
+    method: "POST",
+    credentials: "same-origin",
+    headers: {
+      "Content-Type": "application/json",
+      "X-CSRF-Token": csrfToken,
+    },
+    body: JSON.stringify({ hash, hashType: hashType || "" }),
+  })
+  let payload: ReverseHashResult
+  try {
+    payload = (await response.json()) as ReverseHashResult
+  } catch {
+    payload = {}
+  }
+  if (response.status === 403 || response.status === 429) {
+    return {
+      error: payload.error || (response.status === 429 ? "RateLimited" : "Forbidden"),
+      message: payload.message,
+    }
+  }
+  if (!response.ok) {
+    return {
+      error: payload.error || "ReverseFailed",
+      message: payload.message || "Could not look up that hash.",
+    }
+  }
+  return payload
 }
 
 export function appendLookupSettings(

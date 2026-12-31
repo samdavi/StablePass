@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react"
 import { Link, useLocation, useNavigate } from "react-router-dom"
-import { ChevronDownIcon, ChevronUpIcon, EyeIcon, EyeOffIcon, ShieldAlertIcon, ShieldCheckIcon, SparklesIcon, SquareIcon } from "lucide-react"
+import { ChevronDownIcon, ChevronUpIcon, EyeIcon, EyeOffIcon, Loader2Icon, ShieldAlertIcon, ShieldCheckIcon, SparklesIcon, SquareIcon } from "lucide-react"
 import { toast } from "sonner"
 
 import { GuardedAction } from "@/components/guarded-action"
@@ -17,13 +17,13 @@ import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Checkbox } from "@/components/ui/checkbox"
-import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Progress } from "@/components/ui/progress"
 import { Slider } from "@/components/ui/slider"
 import {
   appendLookupSettings,
   errorMessage,
+  errorTitle,
   isAbortError,
   postLookupStream,
   type HashScope,
@@ -44,7 +44,6 @@ import {
   strengthTone,
   type CharacterPreference,
   type GenerateSettings,
-  type StrengthReason,
 } from "@/lib/password"
 
 const characterOptions: { id: CharacterPreference; label: string; example: string }[] = [
@@ -194,6 +193,7 @@ export function GeneratePage() {
   const [lines, setLines] = useState<StatusLine[]>([])
   const [result, setResult] = useState<StreamEvent | null>(null)
   const [error, setError] = useState("")
+  const [errorHeading, setErrorHeading] = useState("Could not finish")
   const [saveOpen, setSaveOpen] = useState(false)
   const [saveMode, setSaveMode] = useState<"txt" | "print">("txt")
   const [exportFormat, setExportFormat] = useState<ExportFormat>("pdf")
@@ -296,10 +296,11 @@ export function GeneratePage() {
     })
   }
 
-  function showError(message: string) {
+  function showError(message: string, title = "Could not finish") {
     setError(message)
+    setErrorHeading(title)
     if (message) {
-      toast.error(message)
+      toast.error(title, { description: message, duration: 6000 })
     }
   }
 
@@ -440,7 +441,7 @@ export function GeneratePage() {
         return
       }
       if (outcome.failed) {
-        showError(errorMessage(outcome.failed.error, outcome.failed.message))
+        showError(errorMessage(outcome.failed.error, outcome.failed.message), errorTitle(outcome.failed.error))
         setStatusTitle(
           outcome.failed.error === "NoSafePasswordFound"
             ? `Stopped after ${attemptLimit} failed passwords`
@@ -519,7 +520,7 @@ export function GeneratePage() {
   }
 
   return (
-    <div className="grid gap-6">
+    <div className="grid min-w-0 grid-cols-1 gap-6">
       <section className="animate-rise grid gap-3">
         <p className="text-sm font-medium text-primary">Secure password generator</p>
         <h1 className="max-w-3xl text-3xl font-semibold tracking-tight sm:text-4xl lg:text-5xl">
@@ -552,31 +553,51 @@ export function GeneratePage() {
         note="The password is not stored. Sites that time out are skipped. Fast stops at the first match; Complete checks every selected source."
       />
 
-      <Card className="animate-rise shadow-sm">
+      <Card className="animate-rise min-w-0 shadow-sm">
         <CardHeader>
           <CardTitle>Generated Password</CardTitle>
           <CardDescription>Copy it into a password manager. Nothing is stored on the server.</CardDescription>
         </CardHeader>
-        <CardContent className="grid gap-4">
+        <CardContent className="grid min-w-0 grid-cols-1 gap-4">
           <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
             <div className="relative min-w-0 flex-1">
-              <Input
-                readOnly
-                value={running ? "Pending check" : result?.password || ""}
-                placeholder="Your generated password will appear here."
+              <div
+                role="status"
+                aria-live="polite"
                 aria-label="Generated password"
-                className={`h-11 w-full pr-10 font-mono text-base ${result?.password && !running && !passwordVisible ? "password-mask" : ""}`}
-              />
-              <button
-                type="button"
-                onClick={() => setPasswordVisible((current) => !current)}
-                aria-label={passwordVisible ? "Hide password" : "Show password"}
-                className="absolute top-1/2 right-2.5 -translate-y-1/2 rounded-md p-1.5 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                className="flex h-11 w-full cursor-default items-center gap-2 rounded-md border border-dashed border-border/90 bg-muted/50 px-3 pr-10 text-base select-none"
               >
-                {passwordVisible ? <EyeIcon className="size-4" /> : <EyeOffIcon className="size-4" />}
-              </button>
+                {running ? (
+                  <>
+                    <Loader2Icon className="size-4 shrink-0 animate-spin text-primary" />
+                    <span className="truncate text-sm text-muted-foreground">
+                      Generating &amp; checking against leak sources…
+                    </span>
+                  </>
+                ) : result?.password ? (
+                  <span
+                    className={`truncate font-mono text-base text-foreground select-all ${!passwordVisible ? "password-mask" : ""}`}
+                  >
+                    {result.password}
+                  </span>
+                ) : (
+                  <span className="truncate text-sm text-muted-foreground">
+                    Click Generate password to create one (read-only)
+                  </span>
+                )}
+              </div>
+              {!running && result?.password ? (
+                <button
+                  type="button"
+                  onClick={() => setPasswordVisible((current) => !current)}
+                  aria-label={passwordVisible ? "Hide password" : "Show password"}
+                  className="absolute top-1/2 right-2.5 -translate-y-1/2 rounded-md p-1.5 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                >
+                  {passwordVisible ? <EyeIcon className="size-4" /> : <EyeOffIcon className="size-4" />}
+                </button>
+              ) : null}
             </div>
-            <div className="flex shrink-0 gap-2">
+            <div className="flex flex-wrap shrink-0 gap-2">
               <GuardedAction blocked={!running && (!ready || generateBlocked)} onBlocked={markGenerateInvalid}>
                 <Button
                   type="button"
@@ -615,7 +636,7 @@ export function GeneratePage() {
           {error ? (
             <Alert variant="destructive">
               <ShieldAlertIcon />
-              <AlertTitle>{error.includes(`${attemptLimit} passwords`) ? "Password settings are too weak" : "Could not finish"}</AlertTitle>
+              <AlertTitle>{errorHeading}</AlertTitle>
               <AlertDescription>{error}</AlertDescription>
             </Alert>
           ) : null}
@@ -641,10 +662,35 @@ export function GeneratePage() {
                     : "It does not meet the recommended length and character mix."}
                 </AlertDescription>
               </Alert>
+              {result.passwordstrength ? (
+                <Alert
+                  variant={
+                    result.passwordstrength === "Strong Password"
+                      ? "success"
+                      : result.passwordstrength === "Medium Password"
+                        ? "warning"
+                        : "destructive"
+                  }
+                >
+                  {result.passwordstrength === "Strong Password" ? <ShieldCheckIcon /> : <ShieldAlertIcon />}
+                  <AlertTitle>{result.passwordstrength}</AlertTitle>
+                  <AlertDescription>
+                    <div className="grid gap-1 pt-0.5">
+                      <p>These reasons come from the generated password.</p>
+                      <ul className="grid gap-0.5 text-xs">
+                        {passwordStrengthReasons(result.password || "").map((reason) => (
+                          <li key={reason.text} className={reason.ok ? "opacity-90" : "font-medium"}>
+                            {reason.ok ? "Has: " : "Needs: "}
+                            {reason.text}
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  </AlertDescription>
+                </Alert>
+              ) : null}
             </div>
-          ) : (
-            <p className="text-sm text-muted-foreground">{running ? "Pending check" : "-"}</p>
-          )}
+          ) : null}
           <ResultActions
             disabled={!result?.password || running}
             onCopy={copyPassword}
@@ -658,18 +704,18 @@ export function GeneratePage() {
             }}
           />
 
-          <div className="rounded-xl border bg-muted/20">
+          <div className="min-w-0 overflow-hidden rounded-xl border bg-muted/20">
             <button
               type="button"
               onClick={() => setProgressOpen((current) => !current)}
-              className="grid w-full gap-2 px-4 py-3 text-left transition-colors hover:bg-muted/40"
+              className="grid w-full min-w-0 grid-cols-1 gap-2 px-4 py-3 text-left transition-colors hover:bg-muted/40"
             >
-              <div className="flex items-center justify-between gap-3">
-                <div className="min-w-0">
+              <div className="flex min-w-0 items-center justify-between gap-3">
+                <div className="min-w-0 flex-1">
                   <p className="text-sm font-medium">
                     {running || lines.length > 0 || triedPasswords.length > 0 ? statusTitle : "Lookup progress"}
                   </p>
-                  <p className="truncate text-xs text-muted-foreground">
+                  <p className="text-xs text-muted-foreground sm:truncate">
                     {running || lines.length > 0 || triedPasswords.length > 0
                       ? statusSubtitle
                       : "Site checks and tried passwords run here when you generate a password."}
@@ -763,17 +809,12 @@ export function GeneratePage() {
                 )
               })}
             </div>
-            {result?.passwordstrength && !running ? (
-              <div className="grid gap-2 pt-1">
-                <p className={`text-sm font-medium ${strengthTone(result.passwordstrength)}`}>{result.passwordstrength}</p>
-                <StrengthReasonList reasons={passwordStrengthReasons(result.password || "")} fromPassword />
-              </div>
-            ) : (
+            {!result?.passwordstrength || running ? (
               <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border bg-muted/30 px-3 py-2">
                 <span className="text-xs font-medium text-muted-foreground">Estimated strength</span>
                 <span className={`text-sm font-medium ${strengthTone(previewStrength)}`}>{previewStrength}</span>
               </div>
-            )}
+            ) : null}
           </div>
 
           <div className="grid gap-2">
@@ -1139,28 +1180,6 @@ export function GeneratePage() {
         onContinue={exportPassword}
         idPrefix="generate"
       />
-    </div>
-  )
-}
-
-function StrengthReasonList({ reasons, fromPassword }: { reasons: StrengthReason[]; fromPassword: boolean }) {
-  if (!reasons.length) {
-    return null
-  }
-  return (
-    <div className="grid gap-1.5">
-      <p className="text-sm text-muted-foreground">
-        {fromPassword
-          ? "These reasons come from the generated password."
-          : "These reasons come from the length and character settings currently selected."}
-      </p>
-      <ul className="grid gap-1 text-sm">
-        {reasons.map((reason) => (
-          <li key={reason.text} className={reason.ok ? "text-muted-foreground" : "text-destructive"}>
-            {reason.ok ? "Has" : "Needs"}: {reason.text}
-          </li>
-        ))}
-      </ul>
     </div>
   )
 }

@@ -1,21 +1,25 @@
-"""HTML and SPA page routes."""
+"""SPA page and health routes."""
 
 from __future__ import annotations
 
-from flask import jsonify, redirect, render_template
+from flask import jsonify, redirect
 
-from ..config import env_yes
 from ..frontend import frontend_ready, serve_frontend
-from ..hash_lookup import HASH_TYPES
 
 
 def register(app):
-    def spa_or_template(template_name=None, **context):
+    def serve_spa(path="", status=200):
         if frontend_ready():
-            return serve_frontend()
-        if template_name:
-            return render_template(template_name, **context)
-        return render_template("404.html"), 404
+            return serve_frontend(path, status=status)
+        return (
+            jsonify(
+                {
+                    "error": "FrontendNotBuilt",
+                    "message": "Frontend bundle not found. Run `npm run build` in `frontend/` first.",
+                }
+            ),
+            503,
+        )
 
     @app.route("/healthz")
     def healthz():
@@ -24,27 +28,19 @@ def register(app):
 
     @app.route("/")
     def home():
-        return spa_or_template(
-            "home.html",
-            show_performance_notice=env_yes("SHOW_PERFORMANCE_NOTICE"),
-            hash_types=HASH_TYPES,
-        )
+        return serve_spa()
 
     @app.route("/generate")
     def generate_page():
-        return spa_or_template(
-            "home.html",
-            show_performance_notice=env_yes("SHOW_PERFORMANCE_NOTICE"),
-            hash_types=HASH_TYPES,
-        )
+        return serve_spa()
 
     @app.route("/check")
-    def Checker():
-        return spa_or_template("PasswordCheck.html", hash_types=HASH_TYPES)
+    def checker():
+        return serve_spa()
 
     @app.route("/analyse")
     def analyse_page():
-        return spa_or_template()
+        return serve_spa()
 
     @app.route("/analyze")
     def analyze_page():
@@ -52,28 +48,32 @@ def register(app):
 
     @app.route("/understand")
     def understand_page():
-        return spa_or_template()
+        return serve_spa()
+
+    @app.route("/quiz")
+    def quiz_page():
+        return serve_spa()
+
+    @app.route("/play")
+    def play_page():
+        return redirect("/quiz", code=302)
 
     @app.route("/news")
     def news_page():
-        return spa_or_template()
+        return serve_spa()
 
     @app.route("/about")
     def about():
-        return spa_or_template("About.html")
+        return serve_spa()
 
     @app.route("/contact")
     def contact():
-        return spa_or_template("Contact.html")
+        return serve_spa()
 
     @app.route("/<path:path>")
     def frontend_assets(path):
-        if frontend_ready():
-            return serve_frontend(path)
-        return page_not_found(None)
+        return serve_spa(path)
 
     @app.errorhandler(404)
     def page_not_found(e):
-        if frontend_ready():
-            return serve_frontend(status=404)
-        return render_template("404.html"), 404
+        return serve_spa(status=404)

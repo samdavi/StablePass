@@ -247,6 +247,7 @@ button:disabled,
   display: flex;
   align-items: stretch;
   min-height: 2.35rem;
+  background-color: var(--background);
 }
 
 .news-ticker-news {
@@ -356,5 +357,43 @@ button:disabled,
 
   .news-ticker-track {
     animation: none;
+  }
+
+  button[data-guide-target] {
+    animation: none !important;
+  }
+}
+
+@keyframes guide-target-pulse {
+  0%,
+  100% {
+    box-shadow: 0 0 0 0 color-mix(in oklch, var(--primary) 35%, transparent);
+  }
+  50% {
+    box-shadow: 0 0 0 5px color-mix(in oklch, var(--primary) 0%, transparent);
+  }
+}
+
+button[data-guide-target]:not(:disabled) {
+  animation: guide-target-pulse 3.6s ease-in-out infinite;
+}
+
+@media print {
+  header,
+  footer,
+  .quiz-no-print {
+    display: none !important;
+  }
+
+  main {
+    padding: 0 !important;
+    max-width: 100% !important;
+  }
+
+  [id^="quiz-stage-"],
+  #quiz-certificate {
+    break-inside: avoid;
+    page-break-inside: avoid;
+    margin-bottom: 12px !important;
   }
 }
