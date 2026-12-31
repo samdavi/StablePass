@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react"
 import { NavLink, Outlet } from "react-router-dom"
 import {
   BookOpenIcon,
+  Gamepad2Icon,
   InfoIcon,
   MailIcon,
   MenuIcon,
@@ -13,7 +14,7 @@ import {
   SunIcon,
 } from "lucide-react"
 
-import { GitHubLogo, StablePassLogo } from "@/components/brand-icons"
+import { DockerLogo, GitHubLogo, StablePassLogo } from "@/components/brand-icons"
 import { NewsTicker } from "@/components/news-ticker"
 import { PerformanceNotice } from "@/components/performance-notice"
 import { useTheme } from "@/components/theme-provider"
@@ -35,11 +36,27 @@ const links = [
   { to: "/check", label: "Check", icon: SearchIcon },
   { to: "/analyse", label: "Analyse", icon: ShieldCheckIcon },
   { to: "/understand", label: "Understand", icon: BookOpenIcon },
+  { to: "/quiz", label: "Quiz", icon: Gamepad2Icon },
   { to: "/news", label: "News", icon: NewspaperIcon },
   { to: "/about", label: "About", icon: InfoIcon },
   { to: "/contact", label: "Contact", icon: MailIcon },
 ]
 
+const toolFooterLinks = [
+  { to: "/generate", label: "Generate Password" },
+  { to: "/check", label: "Check Password" },
+  { to: "/analyse", label: "Analyse Password" },
+  { to: "/quiz", label: "Crack the Vault Quiz" },
+]
+
+const learnFooterLinks = [
+  { to: "/understand", label: "Understand Passwords" },
+  { to: "/news", label: "Breach News" },
+  { to: "/about", label: "About" },
+  { to: "/contact", label: "Contact" },
+]
+
+const DOCKER_HUB_URL = "https://hub.docker.com/r/secbysam/stablepass"
 const GITHUB_URL = "https://github.com/samdavi/StablePass"
 
 export function AppShell() {
@@ -65,8 +82,8 @@ export function AppShell() {
   }, [])
 
   return (
-    <div className="flex min-h-svh flex-col">
-      <header ref={headerRef} className="sticky top-0 z-40 border-b border-border/70 bg-background/80 backdrop-blur-xl">
+    <div className="flex min-h-svh flex-col overflow-x-clip">
+      <header ref={headerRef} className="sticky top-0 z-40 border-b border-border bg-background shadow-xs">
         <div className="mx-auto flex w-full max-w-6xl items-center justify-between gap-3 px-4 py-3 sm:px-6">
           <NavLink to="/" className="flex min-w-0 items-center gap-2 font-semibold tracking-tight">
             <StablePassLogo className="size-9 shrink-0" />
@@ -93,14 +110,30 @@ export function AppShell() {
             ))}
           </nav>
           <div className="flex items-center gap-2">
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <Button variant="outline" size="icon" asChild>
+                  <a
+                    href={DOCKER_HUB_URL}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    aria-label="StablePass on Docker Hub"
+                  >
+                    <DockerLogo />
+                  </a>
+                </Button>
+              </TooltipTrigger>
+              <TooltipContent>Docker Hub</TooltipContent>
+            </Tooltip>
             <Button variant="outline" asChild>
               <a
                 href={GITHUB_URL}
                 target="_blank"
                 rel="noopener noreferrer"
+                aria-label="Contribute on GitHub"
               >
                 <GitHubLogo />
-                <span>Contribute</span>
+                <span className="hidden sm:inline">Contribute</span>
               </a>
             </Button>
             <Tooltip>
@@ -168,11 +201,94 @@ export function AppShell() {
       <main className="mx-auto flex w-full max-w-6xl flex-1 flex-col px-4 py-6 sm:px-6 sm:py-8">
         <Outlet />
       </main>
-      <footer className="border-t border-border/70 px-4 py-6 text-center text-sm text-muted-foreground">
-        Created by{" "}
-        <a className="underline-offset-4 hover:underline" href="https://www.samdavi.com/" target="_blank" rel="noreferrer">
-          Sam D.
-        </a>
+      <footer className="mt-8 border-t border-border/80 bg-card/65">
+        <div className="mx-auto grid w-full max-w-6xl grid-cols-1 gap-8 px-4 py-8 sm:px-6 sm:py-10 md:grid-cols-[1.5fr_1fr_1fr]">
+          {/* Brand + Friendly Thanks */}
+          <div className="grid content-start gap-3">
+            <div className="flex flex-wrap items-center gap-2.5">
+              <NavLink to="/" className="inline-flex items-center gap-2 font-semibold tracking-tight text-foreground">
+                <StablePassLogo className="size-8 shrink-0" />
+                <span className="text-base font-bold">StablePass</span>
+              </NavLink>
+              <span className="rounded-full border border-primary/25 bg-primary/10 px-2.5 py-0.5 text-[11px] font-medium text-primary">
+                Free &amp; Open Source
+              </span>
+            </div>
+            <p className="text-sm font-medium text-foreground">
+              🎉 Thanks for trying StablePass!
+            </p>
+            <p className="max-w-sm text-xs leading-relaxed text-muted-foreground">
+              A tool used to keep your passwords safe — checked against public breach and rainbow-table sources, never
+              stored.
+            </p>
+            <div className="flex flex-wrap items-center gap-2 pt-1">
+              <Button variant="outline" size="sm" asChild className="h-8 gap-1.5 text-xs">
+                <a href={GITHUB_URL} target="_blank" rel="noopener noreferrer">
+                  <GitHubLogo />
+                  GitHub
+                </a>
+              </Button>
+              <Button variant="outline" size="sm" asChild className="h-8 gap-1.5 text-xs">
+                <a href={DOCKER_HUB_URL} target="_blank" rel="noopener noreferrer">
+                  <DockerLogo />
+                  Docker Hub
+                </a>
+              </Button>
+            </div>
+          </div>
+
+          {/* Tools Column */}
+          <div className="grid content-start gap-2.5">
+            <p className="text-xs font-semibold tracking-wider text-foreground uppercase">Tools</p>
+            <ul className="grid gap-2 text-sm text-muted-foreground">
+              {toolFooterLinks.map((item) => (
+                <li key={item.to}>
+                  <NavLink
+                    to={item.to}
+                    className="transition-colors hover:text-primary hover:underline underline-offset-4"
+                  >
+                    {item.label}
+                  </NavLink>
+                </li>
+              ))}
+            </ul>
+          </div>
+
+          {/* Learn & Info Column */}
+          <div className="grid content-start gap-2.5">
+            <p className="text-xs font-semibold tracking-wider text-foreground uppercase">Learn &amp; Info</p>
+            <ul className="grid gap-2 text-sm text-muted-foreground">
+              {learnFooterLinks.map((item) => (
+                <li key={item.to}>
+                  <NavLink
+                    to={item.to}
+                    className="transition-colors hover:text-primary hover:underline underline-offset-4"
+                  >
+                    {item.label}
+                  </NavLink>
+                </li>
+              ))}
+            </ul>
+          </div>
+        </div>
+
+        {/* Bottom Copyright & Credits Strip */}
+        <div className="border-t border-border/60">
+          <div className="mx-auto flex w-full max-w-6xl flex-col items-center justify-between gap-2 px-4 py-4 text-center text-xs text-muted-foreground sm:flex-row sm:px-6 sm:text-left">
+            <p>
+              © {new Date().getFullYear()} StablePass · Built by{" "}
+              <a
+                className="font-medium text-foreground underline-offset-4 transition-colors hover:text-primary hover:underline"
+                href="https://www.samdavi.com/"
+                target="_blank"
+                rel="noreferrer"
+              >
+                Sam D.
+              </a>
+            </p>
+            <p>Zero tracking · Passwords are never stored</p>
+          </div>
+        </div>
       </footer>
       <Toaster />
       <PerformanceNotice />

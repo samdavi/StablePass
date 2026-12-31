@@ -28,7 +28,7 @@ API_PATHS = {
     "/processchecker",
     "/processchecker-stream",
 }
-ANALYZE_PATHS = {"/analyze-password", "/analyze-password-stream"}
+ANALYZE_PATHS = {"/analyze-password", "/analyze-password-stream", "/api/game/reverse-hash"}
 CANCEL_PATHS = {"/lookup-cancel"}
 GENERATE_PATHS = {"/process", "/process-stream"}
 CHECK_PATHS = {"/processchecker", "/processchecker-stream"}

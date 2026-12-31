@@ -26,9 +26,9 @@ Unlike standard generators, every password created by StablePass is automaticall
 | :---: | :---: |
 | ![Analyse Password](https://raw.githubusercontent.com/samdavi/StablePass/main/assets/Analyse-Password-screenshot.png) | ![Understand Passwords](https://raw.githubusercontent.com/samdavi/StablePass/main/assets/Understand-Passwords-screenshot.png) |
 
-| Live Breach News |
-| :---: |
-| ![Live Breach News](https://raw.githubusercontent.com/samdavi/StablePass/main/assets/News-screenshot.png) |
+| Interactive Quiz (Crack the Vault) | Live Breach News |
+| :---: | :---: |
+| ![Interactive Quiz](https://raw.githubusercontent.com/samdavi/StablePass/main/assets/Quiz-screenshot.png) | ![Live Breach News](https://raw.githubusercontent.com/samdavi/StablePass/main/assets/News-screenshot.png) |
 
 ---
 
@@ -52,9 +52,10 @@ This approach ensures passwords are not just mathematically complex, but also re
 - **Rainbow-Table & Breach Resistance** – Automatically verifies every generated password against **Have I Been Pwned** (k-anonymity) and 5 direct reverse-hash lookup sources before showing it to you
 - **3 Password Styles & Quick Presets** – Choose **Maximum Compliance** (20-char random), **Balanced & Memorable** (unrelated random word passphrase), **Just Secure Enough** (12-char legacy baseline), or **Custom** (**Super Secure**, **Memorable**, or **Pronounceable** with custom separators, minimums, and ambiguous-character filtering)
 - **Compliance & Quality Targets** – Tick exactly which standards (**NIST SP 800-63B-4**, **OWASP**, **CISA**, **NCSC**), 7-pillar pattern checks, and guessing-time goals your generated password must pass
-- **7-Pillar Local Password Analyser** – Runs 48 local checks in milliseconds (policy masks, 2D/numpad/non-QWERTY keyboard walks, cracking-rule mutations & ROT13/shift ciphers, seasonal/calendar clichés, personal categories, Shannon entropy, compressibility, and n-gram scoring) with clear **PASS / FAIL** dropdowns and collapsible **Technical Metadata**
+- **7-Pillar Local Password Analyser** – Runs 48 local checks in milliseconds (policy masks, 2D/numpad/non-QWERTY keyboard walks, cracking-rule mutations & ROT13/shift ciphers, seasonal/calendar clichés, personal categories, Shannon entropy, compressibility, and n-gram scoring) with a **0–100 score**, **Playful Roast** taglines, celebratory confetti on `85+`, clear **PASS / FAIL** dropdowns, and collapsible **Technical Metadata**
+- **Interactive Security Quiz ("Crack the Vault")** – 7-stage beginner-friendly hands-on quiz covering login hashing, drag-and-drop storage order, SQL injection hash leaks, live rainbow-table cracking, password-reuse credential stuffing, 12 real-world hacker traps, and a final boss battle with a direct **PDF Certificate of Completion**
 - **Branded PDF & Text Reports** – Export any generated, checked, or analysed password as a clean, styled **PDF Security Report** (100% client-side) or `.txt` file
-- **Privacy First & Cancellable** – Passwords are masked by default, never stored on the server, every page supports instant **Stop**, and a backend watchdog automatically stops stalled lookups
+- **Privacy First & Responsive** – Passwords are masked by default, never stored on the server, every page supports instant **Stop** with a backend watchdog and rate-limit notifications, and all pages are responsive across mobile, tablet, and desktop
 - **Free & Open Source** – Completely free to use and self-host via Docker
 
 ---

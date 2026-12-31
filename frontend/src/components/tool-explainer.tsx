@@ -90,27 +90,31 @@ export function ToolFeatures() {
 
 export function RealLifeExample() {
   return (
-    <Card className="animate-rise shadow-sm">
+    <Card className="animate-rise min-w-0 shadow-sm">
       <CardHeader>
         <CardTitle>Real life example</CardTitle>
         <CardDescription>
           Two passwords can look similar from the outside and still be very different after a leak.
         </CardDescription>
       </CardHeader>
-      <CardContent className="grid gap-4 text-sm text-muted-foreground">
+      <CardContent className="grid min-w-0 grid-cols-1 gap-4 text-sm text-muted-foreground">
         <p>
           Let’s say we have two passwords: <span className="font-mono text-foreground">aaron431</span>, which has been
           created by someone, and <span className="font-mono text-foreground">8ddpdng9</span>, which has been created by
           this generator. From the outside you may think that both passwords are safe, although aaron431 is actually
           extremely worse. Let’s see why.
         </p>
-        <ol className="grid list-decimal gap-3 pl-5">
-          <li>
+        <ol className="grid min-w-0 grid-cols-1 list-decimal gap-3 pl-5">
+          <li className="min-w-0">
             <span className="font-medium text-foreground">We hash both values using SHA-256.</span>
             <br />
-            aaron431 = 37a199c360ae9f91285e88bdded7f041025a0954f5984891d280e2419b176dd4
+            <code className="break-all font-mono text-xs">
+              aaron431 = 37a199c360ae9f91285e88bdded7f041025a0954f5984891d280e2419b176dd4
+            </code>
             <br />
-            8ddpdng9 = ea47ff2b39a8880d902d1f7cbb672f321a081cd402646080e48c3e604d236396
+            <code className="break-all font-mono text-xs">
+              8ddpdng9 = ea47ff2b39a8880d902d1f7cbb672f321a081cd402646080e48c3e604d236396
+            </code>
           </li>
           <li>
             <span className="font-medium text-foreground">

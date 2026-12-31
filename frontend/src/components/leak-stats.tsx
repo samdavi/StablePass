@@ -43,17 +43,33 @@ export function LeakStats({ compact = false }: { compact?: boolean }) {
       <CardContent className="grid gap-4">
         {stats?.live ? (
           <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-            <StatTile label={`Breaches added to HIBP in ${stats.year}`} value={formatCount(stats.addedThisYear)} detail={`${formatCount(stats.addedThisYearAccounts)} account records in those breaches`} />
             <StatTile
-              label={`Password breaches added in ${stats.year}`}
-              value={formatCount(stats.passwordBreachesAddedThisYear)}
-              detail={`${formatCount(stats.passwordBreachAccountsAddedThisYear)} account records in breaches that included passwords`}
+              label={`Account records added to HIBP in ${stats.year}`}
+              value={formatCount(stats.addedThisYearAccounts)}
+              detail={`across ${formatCount(stats.addedThisYear)} breaches`}
             />
-            <StatTile label="Breaches in the HIBP catalogue" value={formatCount(stats.catalogueBreaches)} detail={`${formatCount(stats.catalogueAccounts)} summed account records`} />
+            <StatTile
+              label={`Password-breach accounts added in ${stats.year}`}
+              value={formatCount(stats.passwordBreachAccountsAddedThisYear)}
+              detail={`across ${formatCount(stats.passwordBreachesAddedThisYear)} breaches that included passwords`}
+            />
+            <StatTile
+              label="Account records in the HIBP catalogue"
+              value={formatCount(stats.catalogueAccounts)}
+              detail={`across ${formatCount(stats.catalogueBreaches)} catalogued breaches`}
+            />
             {compact ? null : (
               <>
-                <StatTile label={`Breaches dated ${stats.year}`} value={formatCount(stats.occurredThisYear)} detail={`${formatCount(stats.occurredThisYearAccounts)} account records`} />
-                <StatTile label="Catalogue breaches that included passwords" value={formatCount(stats.passwordBreaches)} detail={`${formatCount(stats.passwordBreachAccounts)} summed account records`} />
+                <StatTile
+                  label={`Account records dated ${stats.year}`}
+                  value={formatCount(stats.occurredThisYearAccounts)}
+                  detail={`across ${formatCount(stats.occurredThisYear)} breaches`}
+                />
+                <StatTile
+                  label="Catalogue accounts in password breaches"
+                  value={formatCount(stats.passwordBreachAccounts)}
+                  detail={`across ${formatCount(stats.passwordBreaches)} breaches that included passwords`}
+                />
                 <StatTile
                   label="Most recently added breach"
                   value={stats.latest?.name || "—"}

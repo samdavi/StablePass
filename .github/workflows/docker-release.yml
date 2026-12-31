@@ -76,6 +76,15 @@ jobs:
             org.opencontainers.image.revision=${{ github.sha }}
             org.opencontainers.image.vendor=secbysam
 
+      - name: Prepare Docker Hub README
+        run: |
+          python3 -c '
+          import re, pathlib
+          text = pathlib.Path("README.md").read_text(encoding="utf-8")
+          text = re.sub(r"\n*<p align=\"center\">\s*(?:<a [^>]*><img [^>]*img\.shields\.io[^>]*></a>\s*)+</p>\n*", "\n\n", text)
+          pathlib.Path("/tmp/README.dockerhub.md").write_text(text, encoding="utf-8")
+          '
+
       - name: Update Docker Hub description and README
         uses: peter-evans/dockerhub-description@v4
         with:
@@ -83,7 +92,7 @@ jobs:
           password: ${{ secrets.DOCKER_PASSWORD }}
           repository: secbysam/stablepass
           short-description: Generate and verify passwords against public breach and rainbow-table hash-lookup sources.
-          readme-filepath: ./README.md
+          readme-filepath: /tmp/README.dockerhub.md
 
       - name: Trigger Render deploy
         env:
