@@ -72,14 +72,18 @@ function findCurrentTarget(activeStage: number, maxUnlocked: number, completed: 
 
 function scrollIntoViewAndWait(el: HTMLElement, onSettled: () => void) {
   const rect = el.getBoundingClientRect()
-  const safeTop = 190
-  const safeBottom = window.innerHeight - 80
+  const headerBottom = document.querySelector("header")?.getBoundingClientRect().bottom ?? 180
+  const safeTop = headerBottom + 16
+  const safeBottom = window.innerHeight - 60
   if (rect.top >= safeTop && rect.bottom <= safeBottom) {
     onSettled()
     return
   }
 
-  const targetScrollY = Math.max(0, window.scrollY + rect.top - window.innerHeight * 0.45)
+  const targetScrollY = Math.max(
+    0,
+    window.scrollY + rect.top - Math.max(safeTop + 24, window.innerHeight * 0.45)
+  )
   window.scrollTo({ top: targetScrollY, behavior: "smooth" })
 
   let lastY = window.scrollY
@@ -213,13 +217,13 @@ export function LockyClippyGuide({
   const portalOverlay =
     boxRect && typeof document !== "undefined"
       ? createPortal(
-          <div aria-hidden="true" className="pointer-events-none fixed inset-0 z-[9998]">
-            {/* Exact spotlight ring around the target element */}
+          <div aria-hidden="true" className="pointer-events-none fixed inset-0 z-[9998] overflow-hidden">
+            {/* Exact spotlight ring around the target element (clamped strictly inside viewport width) */}
             <div
               style={{
-                left: boxRect.left - 5,
+                left: Math.max(2, boxRect.left - 5),
                 top: boxRect.top - 5,
-                width: boxRect.width + 10,
+                width: Math.min(window.innerWidth - Math.max(2, boxRect.left - 5) - 2, boxRect.width + 10),
                 height: boxRect.height + 10,
               }}
               className="fixed rounded-xl border-2 border-primary bg-primary/8 shadow-[0_0_0_4px_rgba(15,118,110,0.22)] transition-all duration-150"
@@ -244,10 +248,10 @@ export function LockyClippyGuide({
   return (
     <>
       {portalOverlay}
-      <div className="flex min-w-0 items-center justify-between gap-2.5 border-t border-border/60 pt-2.5 sm:pt-2">
-        <div className="flex min-w-0 flex-1 items-start gap-2 sm:items-center">
-          <LockyMascot mood={completed ? "celebrating" : "happy"} className="mt-0.5 size-7 shrink-0 sm:mt-0" />
-          <p className="min-w-0 text-xs leading-snug text-muted-foreground sm:truncate">
+      <div className="flex min-w-0 items-center justify-between gap-2 border-t border-border/60 pt-1.5 sm:pt-2">
+        <div className="flex min-w-0 flex-1 items-center gap-2">
+          <LockyMascot mood={completed ? "celebrating" : "happy"} className="size-6 shrink-0 sm:size-7" />
+          <p className="line-clamp-2 min-w-0 text-[11px] leading-tight text-muted-foreground sm:line-clamp-none sm:truncate sm:text-xs">
             <strong className="text-foreground">{liveHint.title}:</strong> {liveHint.tip}
           </p>
         </div>
@@ -255,7 +259,7 @@ export function LockyClippyGuide({
           type="button"
           size="sm"
           variant="outline"
-          className="h-8 shrink-0 gap-1 bg-background px-2.5 text-xs sm:h-7"
+          className="h-7 shrink-0 gap-1 bg-background px-2 text-[11px] sm:px-2.5 sm:text-xs"
           onClick={pointToTarget}
         >
           <MousePointerClickIcon className="size-3.5 text-primary" />

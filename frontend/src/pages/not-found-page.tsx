@@ -4,7 +4,7 @@ import { Button } from "@/components/ui/button"
 
 export function NotFoundPage() {
   return (
-    <div className="grid gap-4 py-10 text-center">
+    <div className="grid min-w-0 grid-cols-1 gap-4 py-10 text-center">
       <p className="text-sm font-medium text-primary">404</p>
       <h1 className="text-3xl font-semibold tracking-tight sm:text-4xl">Sorry, the page you were looking for is not on this website.</h1>
       <img

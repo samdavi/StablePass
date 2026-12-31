@@ -256,7 +256,8 @@ export function LevelIntroDemo({
     window.setTimeout(() => {
       const el = document.getElementById(stepId)
       if (!el) return
-      const y = el.getBoundingClientRect().top + window.scrollY - 175
+      const headerHeight = document.querySelector("header")?.getBoundingClientRect().height ?? 175
+      const y = el.getBoundingClientRect().top + window.scrollY - (headerHeight + 16)
       window.scrollTo({ top: Math.max(0, y), behavior: "smooth" })
     }, 60)
   }
@@ -551,10 +552,10 @@ export function LevelIntroDemo({
 
                       <div className="flex flex-col items-center gap-1.5 text-center">
                         <div
-                          className={`flex size-14 items-center justify-center rounded-2xl border-2 bg-slate-900 transition-all ${
+                          className={`flex size-14 items-center justify-center rounded-2xl border-2 transition-all ${
                             dbPulse
-                              ? "scale-115 border-emerald-400 bg-emerald-500/20 text-emerald-300 ring-4 ring-emerald-400/25"
-                              : "border-emerald-500/40 text-emerald-400/80"
+                              ? "scale-115 border-emerald-400 bg-emerald-950 text-emerald-300 ring-4 ring-emerald-400/25"
+                              : "border-emerald-500/40 bg-slate-900 text-emerald-400/80"
                           }`}
                         >
                           <DatabaseIcon className="size-7" />
@@ -892,17 +893,16 @@ function SortablePipelineCard({
 }) {
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id: item.id })
   const style = {
-    transform: CSS.Transform.toString(transform),
+    transform: CSS.Transform.toString(transform ? { ...transform, x: 0 } : null),
     transition,
   }
   const rightSpot = status !== "idle" && item.order === index + 1
 
   return (
-    <div className="grid gap-1">
+    <div className="grid min-w-0 grid-cols-1 gap-1">
       <div
         ref={setNodeRef}
         style={style}
-        data-guide-target="stage-5"
         {...attributes}
         {...listeners}
         className={`flex cursor-grab touch-none items-center gap-2.5 rounded-xl border px-3 py-2.5 transition-colors select-none active:cursor-grabbing ${
@@ -2237,8 +2237,8 @@ export function LevelHackerBait({
 
       {!finished && currentCard ? (
         <DndContext sensors={sensors} onDragEnd={handleDragEnd}>
-          <div className="grid gap-4">
-            <div className="grid gap-3 sm:grid-cols-2">
+          <div className="grid min-w-0 grid-cols-1 gap-4 overflow-hidden">
+            <div className="grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-2">
               <DropBucket
                 id="cracked"
                 title="Cracked in Seconds"

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react"
 import { Link, useLocation, useNavigate } from "react-router-dom"
-import { ChevronDownIcon, ChevronUpIcon, EyeIcon, EyeOffIcon, Loader2Icon, ShieldAlertIcon, ShieldCheckIcon, SparklesIcon, SquareIcon } from "lucide-react"
+import { ChevronDownIcon, ChevronUpIcon, ClockIcon, EyeIcon, EyeOffIcon, Loader2Icon, ShieldAlertIcon, ShieldCheckIcon, SparklesIcon, SquareIcon } from "lucide-react"
 import { toast } from "sonner"
 
 import { GuardedAction } from "@/components/guarded-action"
@@ -99,6 +99,98 @@ const COMPLIANCE_TARGETS: { id: ComplianceTargetId; label: string; detail: strin
 ]
 
 type PresetId = "maximum" | "balanced" | "baseline" | "custom"
+
+const PASSPHRASE_WORD_POOL = 859
+const PRONOUNCEABLE_BITS_PER_CHUNK = 15.5
+
+function formatCrackDuration(guesses: number, ratePerSec: number): string {
+  const seconds = guesses / ratePerSec / 2
+  if (!Number.isFinite(seconds)) return "centuries"
+  if (seconds < 1) return "instantly"
+  const units: [number, string][] = [
+    [60, "seconds"],
+    [60, "minutes"],
+    [24, "hours"],
+    [365, "days"],
+    [100, "years"],
+  ]
+  let value = seconds
+  let name = "seconds"
+  for (const [step, nextName] of units) {
+    if (value < step) break
+    value /= step
+    name = nextName
+  }
+  if (name === "years" && value > 1000) return "centuries"
+  const rounded = value >= 10 ? Math.floor(value) : Math.round(value * 10) / 10
+  return `about ${rounded} ${name}`
+}
+
+function estimateSettingsCrackTimes(opts: {
+  mode: PasswordMode
+  length: number
+  preferences: CharacterPreference[]
+  excludeAmbiguous: boolean
+  wordCount: number
+  wordSeparator: WordSeparator
+  includeNumber: boolean
+}) {
+  let entropyBits = 0
+  if (opts.mode === "random") {
+    let pool = 0
+    if (opts.preferences.includes("Lowercase")) pool += opts.excludeAmbiguous ? 24 : 26
+    if (opts.preferences.includes("Uppercase")) pool += opts.excludeAmbiguous ? 24 : 26
+    if (opts.preferences.includes("Numbers")) pool += opts.excludeAmbiguous ? 8 : 10
+    if (opts.preferences.includes("Symbols")) pool += opts.excludeAmbiguous ? 14 : 16
+    entropyBits = pool > 0 ? opts.length * Math.log2(pool) : 0
+  } else if (opts.mode === "memorable") {
+    entropyBits =
+      opts.wordCount * Math.log2(PASSPHRASE_WORD_POOL) +
+      (opts.includeNumber ? Math.log2(90) : 0) +
+      (opts.wordSeparator === "random" ? 2.5 : 0)
+  } else {
+    entropyBits =
+      opts.wordCount * PRONOUNCEABLE_BITS_PER_CHUNK +
+      (opts.includeNumber ? Math.log2(90) : 0) +
+      (opts.wordSeparator === "random" ? 2.5 : 0)
+  }
+  const guesses = Math.pow(2, Math.max(entropyBits, 0))
+  return {
+    entropyBits: Math.round(entropyBits),
+    offlineFast: formatCrackDuration(guesses, 1e10),
+    offlineSlow: formatCrackDuration(guesses, 1e4),
+  }
+}
+
+const PRESET_ESTIMATES: Partial<Record<PresetId, ReturnType<typeof estimateSettingsCrackTimes>>> = {
+  maximum: estimateSettingsCrackTimes({
+    mode: "random",
+    length: 20,
+    preferences: ["Lowercase", "Uppercase", "Symbols", "Numbers"],
+    excludeAmbiguous: false,
+    wordCount: 4,
+    wordSeparator: "-",
+    includeNumber: true,
+  }),
+  balanced: estimateSettingsCrackTimes({
+    mode: "memorable",
+    length: 20,
+    preferences: ["Lowercase", "Uppercase", "Symbols", "Numbers"],
+    excludeAmbiguous: false,
+    wordCount: 4,
+    wordSeparator: "-",
+    includeNumber: true,
+  }),
+  baseline: estimateSettingsCrackTimes({
+    mode: "random",
+    length: 12,
+    preferences: ["Lowercase", "Uppercase", "Symbols", "Numbers"],
+    excludeAmbiguous: false,
+    wordCount: 4,
+    wordSeparator: "-",
+    includeNumber: true,
+  }),
+}
 
 const PRESETS: { id: PresetId; title: string; badge: string; subtitle: string; example: string }[] = [
   {
@@ -519,6 +611,16 @@ export function GeneratePage() {
     setLabel("")
   }
 
+  const liveCrack = estimateSettingsCrackTimes({
+    mode: passwordMode,
+    length,
+    preferences,
+    excludeAmbiguous,
+    wordCount,
+    wordSeparator,
+    includeNumber,
+  })
+
   return (
     <div className="grid min-w-0 grid-cols-1 gap-6">
       <section className="animate-rise grid gap-3">
@@ -544,7 +646,7 @@ export function GeneratePage() {
 
       <HowThisWorks
         steps={[
-          "You choose password generate settings.",
+          "You choose your Password Generation Settings.",
           "We hash the candidate.",
           `We look through ${lookupSourceCount} popular leak and rainbow-table source${lookupSourceCount === 1 ? "" : "s"}: ${formatLookupSourceList(lookupSourceNames)}.`,
           "If it is cracked or found, we discard it.",
@@ -765,14 +867,14 @@ export function GeneratePage() {
             ) : null}
           </div>
 
-          <div className="grid gap-6 border-t pt-6">
+          <div className="grid min-w-0 grid-cols-1 gap-6 border-t pt-6">
             <div>
-              <h2 className="text-base font-semibold">Password generate settings</h2>
+              <h2 className="text-base font-semibold">Password Generation Settings</h2>
               <p className="text-sm text-muted-foreground">
                 Choose a preset or switch to Custom to adjust style, length, character mix, compliance targets, and lookup options.
               </p>
             </div>
-          <div className="grid gap-3">
+          <div className="grid min-w-0 grid-cols-1 gap-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <Label>Quick presets</Label>
               <span className="text-xs text-muted-foreground">
@@ -784,12 +886,17 @@ export function GeneratePage() {
             <div className="grid gap-2 sm:grid-cols-2">
               {PRESETS.map((preset) => {
                 const active = activePreset === preset.id
+                const est = PRESET_ESTIMATES[preset.id] ?? liveCrack
+                const presetCrackText =
+                  est.offlineFast === est.offlineSlow
+                    ? `${est.offlineFast} (fast GPU & slow hash)`
+                    : `${est.offlineFast} (fast GPU) · ${est.offlineSlow} (slow hash)`
                 return (
                   <button
                     key={preset.id}
                     type="button"
                     onClick={() => applyPreset(preset.id)}
-                    className={`grid gap-2 rounded-xl border p-3.5 text-left transition-colors ${
+                    className={`grid min-w-0 grid-cols-1 gap-2 rounded-xl border p-3.5 text-left transition-colors ${
                       active
                         ? "border-primary bg-primary/10 ring-1 ring-primary"
                         : "bg-card hover:bg-muted/50"
@@ -797,22 +904,35 @@ export function GeneratePage() {
                   >
                     <div className="flex items-center justify-between gap-2">
                       <span className="text-sm font-medium">{preset.title}</span>
-                      <Badge variant={active ? "default" : "secondary"} className="text-[11px]">
+                      <Badge variant={active ? "default" : "secondary"} className="shrink-0 text-[11px]">
                         {preset.badge}
                       </Badge>
                     </div>
                     <span className="text-xs text-muted-foreground">{preset.subtitle}</span>
-                    <span className="w-fit rounded-md bg-muted px-2 py-0.5 font-mono text-xs text-foreground">
+                    <span className="w-fit max-w-full truncate rounded-md bg-muted px-2 py-0.5 font-mono text-xs text-foreground">
                       e.g. {preset.example}
+                    </span>
+                    <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-primary">
+                      <ClockIcon className="size-3.5 shrink-0" />
+                      <span>Est. crack time: {presetCrackText}</span>
                     </span>
                   </button>
                 )
               })}
             </div>
             {!result?.passwordstrength || running ? (
-              <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border bg-muted/30 px-3 py-2">
-                <span className="text-xs font-medium text-muted-foreground">Estimated strength</span>
-                <span className={`text-sm font-medium ${strengthTone(previewStrength)}`}>{previewStrength}</span>
+              <div className="grid gap-1.5 rounded-xl border bg-muted/30 px-3 py-2.5 sm:flex sm:flex-wrap sm:items-center sm:justify-between">
+                <div className="flex items-center gap-2">
+                  <span className="text-xs font-medium text-muted-foreground">Estimated strength:</span>
+                  <span className={`text-sm font-medium ${strengthTone(previewStrength)}`}>{previewStrength}</span>
+                </div>
+                <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
+                  <ClockIcon className="size-3.5 shrink-0 text-primary" />
+                  <span>
+                    Est. crack time: <strong className="text-foreground">{liveCrack.offlineFast}</strong> (fast GPU) ·{" "}
+                    <strong className="text-foreground">{liveCrack.offlineSlow}</strong> (slow hash)
+                  </span>
+                </div>
               </div>
             ) : null}
           </div>
@@ -854,6 +974,15 @@ export function GeneratePage() {
                   <div className="grid gap-2 sm:grid-cols-3">
                     {PASSWORD_MODES.map((mode) => {
                       const active = passwordMode === mode.id
+                      const modeCrack = estimateSettingsCrackTimes({
+                        mode: mode.id,
+                        length,
+                        preferences,
+                        excludeAmbiguous,
+                        wordCount,
+                        wordSeparator,
+                        includeNumber,
+                      })
                       return (
                         <button
                           key={mode.id}
@@ -864,7 +993,7 @@ export function GeneratePage() {
                             setShowInvalid(false)
                             setError("")
                           }}
-                          className={`grid gap-1.5 rounded-xl border p-3 text-left transition-colors ${
+                          className={`grid min-w-0 grid-cols-1 gap-1.5 rounded-xl border p-3 text-left transition-colors ${
                             active
                               ? "border-primary bg-primary/10 ring-1 ring-primary"
                               : "bg-card hover:bg-muted/50"
@@ -874,6 +1003,10 @@ export function GeneratePage() {
                           <span className="text-xs text-muted-foreground">{mode.subtitle}</span>
                           <span className="w-fit rounded-md bg-muted px-2 py-0.5 font-mono text-[11px] text-foreground break-all">
                             {mode.example}
+                          </span>
+                          <span className="inline-flex items-center gap-1 text-[11px] font-medium text-primary">
+                            <ClockIcon className="size-3 shrink-0" />
+                            <span>Crack time: {modeCrack.offlineFast} (GPU)</span>
                           </span>
                         </button>
                       )

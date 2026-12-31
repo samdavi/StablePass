@@ -1,6 +1,7 @@
 /** Continuous Scrollytelling Password Security Quiz ("Crack the Vault") at /quiz. */
 
 import { useEffect, useMemo, useRef, useState } from "react"
+import { createPortal } from "react-dom"
 import { Link, useBlocker } from "react-router-dom"
 import { animate } from "animejs"
 import {
@@ -110,7 +111,12 @@ export function GamePage() {
   const [certificateDownloaded, setCertificateDownloaded] = useState(false)
   const [resetKey, setResetKey] = useState(0)
   const [recipientName, setRecipientName] = useState("")
+  const [subheaderSlot, setSubheaderSlot] = useState<HTMLElement | null>(null)
   const victoryRef = useRef<HTMLDivElement | null>(null)
+
+  useEffect(() => {
+    setSubheaderSlot(document.getElementById("app-subheader-slot"))
+  }, [])
 
   const shouldWarnOnLeave = (maxUnlocked > 0 || completed) && !certificateDownloaded
 
@@ -144,7 +150,8 @@ export function GamePage() {
   function scrollToElement(id: string) {
     const el = document.getElementById(id)
     if (!el) return
-    const y = el.getBoundingClientRect().top + window.scrollY - 140
+    const headerHeight = document.querySelector("header")?.getBoundingClientRect().height ?? 140
+    const y = el.getBoundingClientRect().top + window.scrollY - (headerHeight + 16)
     window.scrollTo({ top: Math.max(0, y), behavior: "smooth" })
   }
 
@@ -235,90 +242,94 @@ export function GamePage() {
 
   const progressPercent = completed ? 100 : Math.round((Math.min(maxUnlocked, CHAPTERS.length) / CHAPTERS.length) * 100)
 
+  const progressBarContent = (
+    <div className="quiz-no-print w-full border-t border-border/80 bg-background">
+      <div className="mx-auto grid w-full max-w-6xl min-w-0 grid-cols-1 gap-1.5 px-4 py-2 sm:gap-2 sm:px-6 sm:py-2.5">
+        <div className="flex items-center justify-between gap-2 text-xs">
+          <div className="flex min-w-0 items-center gap-1.5 sm:gap-2">
+            <Gamepad2Icon className="size-3.5 shrink-0 text-primary" />
+            <span className="shrink-0 font-semibold text-foreground">Crack the Vault</span>
+            <span className="text-muted-foreground">·</span>
+            <span className="truncate text-muted-foreground tabular-nums">
+              {completed
+                ? `${CHAPTERS.length} / ${CHAPTERS.length} Complete`
+                : `Stage ${Math.min(activeStage + 1, CHAPTERS.length)} / ${CHAPTERS.length}`}
+              {!completed ? (
+                <span className="sm:hidden"> · {CHAPTERS[Math.min(activeStage, CHAPTERS.length - 1)]?.shortTitle}</span>
+              ) : null}
+            </span>
+          </div>
+          <span className="shrink-0 font-semibold text-primary tabular-nums">{progressPercent}%</span>
+        </div>
+
+        <Progress value={progressPercent} className="h-1 sm:h-1.5" />
+
+        {/* Mobile: compact 7-column step pills (zero horizontal overflow or scrollbar) */}
+        <div className="grid grid-cols-7 gap-1 sm:hidden">
+          {CHAPTERS.map((ch) => {
+            const isCurrent = !completed && activeStage === ch.id
+            const isDone = completed || ch.id < maxUnlocked
+            const canClick = ch.id <= maxUnlocked || completed
+            return (
+              <button
+                key={ch.id}
+                type="button"
+                disabled={!canClick}
+                aria-label={ch.shortTitle}
+                onClick={() => scrollToElement(`quiz-stage-${ch.id}`)}
+                className={`rounded-md py-0.5 text-center text-[10px] font-semibold transition-colors ${
+                  isCurrent
+                    ? "bg-primary text-primary-foreground shadow-xs"
+                    : isDone
+                      ? "bg-emerald-500/15 text-emerald-700 hover:bg-emerald-500/25 dark:text-emerald-300"
+                      : "bg-muted/70 text-muted-foreground opacity-60"
+                }`}
+              >
+                {isDone && !isCurrent ? "✓" : ch.id === 0 ? "Intro" : ch.id}
+              </button>
+            )
+          })}
+        </div>
+
+        {/* Tablet/Desktop: full labelled stage pills */}
+        <div className="hidden flex-wrap gap-1.5 sm:flex">
+          {CHAPTERS.map((ch) => {
+            const isCurrent = !completed && activeStage === ch.id
+            const isDone = completed || ch.id < maxUnlocked
+            const canClick = ch.id <= maxUnlocked || completed
+            return (
+              <button
+                key={ch.id}
+                type="button"
+                disabled={!canClick}
+                onClick={() => scrollToElement(`quiz-stage-${ch.id}`)}
+                className={`shrink-0 rounded-md px-2.5 py-0.5 text-[11px] font-medium transition-colors ${
+                  isCurrent
+                    ? "bg-primary text-primary-foreground shadow-xs"
+                    : isDone
+                      ? "bg-emerald-500/15 text-emerald-700 hover:bg-emerald-500/25 dark:text-emerald-300"
+                      : "bg-muted/60 text-muted-foreground opacity-60"
+                }`}
+              >
+                {isDone && !isCurrent ? "✓ " : ""}
+                {ch.shortTitle}
+              </button>
+            )
+          })}
+        </div>
+
+        <LockyClippyGuide activeStage={activeStage} maxUnlocked={maxUnlocked} completed={completed} />
+      </div>
+    </div>
+  )
+
   return (
-    <div className="relative -mt-6 grid grid-cols-1 gap-6 pb-2 sm:-mt-8">
+    <div className="relative grid min-w-0 grid-cols-1 gap-5 pb-2">
       {/* Continuous Anime.js parallax universe */}
       <ParallaxUniverseBackdrop levelIndex={completed ? CHAPTERS.length : activeStage} />
 
-      {/* Full-viewport-width, solid sticky progress bar + integrated Locky guide directly under the News Ticker */}
-      <div className="quiz-no-print sticky top-[calc(var(--app-sticky-top,5.5rem)-12px)] z-30 mx-[calc(50%-50vw)] border-b border-border bg-background shadow-sm">
-        <div className="mx-auto grid w-full max-w-6xl min-w-0 grid-cols-1 gap-2.5 px-4 py-3 sm:gap-2 sm:px-6 sm:py-2.5">
-          <div className="flex items-center justify-between gap-2 text-xs">
-            <div className="flex min-w-0 items-center gap-1.5 sm:gap-2">
-              <Gamepad2Icon className="size-3.5 shrink-0 text-primary" />
-              <span className="shrink-0 font-semibold text-foreground">Crack the Vault</span>
-              <span className="text-muted-foreground">·</span>
-              <span className="truncate text-muted-foreground tabular-nums">
-                {completed
-                  ? `${CHAPTERS.length} / ${CHAPTERS.length} Complete`
-                  : `Stage ${Math.min(activeStage + 1, CHAPTERS.length)} / ${CHAPTERS.length}`}
-                {!completed ? (
-                  <span className="sm:hidden"> · {CHAPTERS[Math.min(activeStage, CHAPTERS.length - 1)]?.shortTitle}</span>
-                ) : null}
-              </span>
-            </div>
-            <span className="shrink-0 font-semibold text-primary tabular-nums">{progressPercent}%</span>
-          </div>
-
-          <Progress value={progressPercent} className="h-1.5" />
-
-          {/* Mobile: clean 7-column step pills (no cramped horizontal scrollbar or cut-off labels!) */}
-          <div className="grid grid-cols-7 gap-1 sm:hidden">
-            {CHAPTERS.map((ch) => {
-              const isCurrent = !completed && activeStage === ch.id
-              const isDone = completed || ch.id < maxUnlocked
-              const canClick = ch.id <= maxUnlocked || completed
-              return (
-                <button
-                  key={ch.id}
-                  type="button"
-                  disabled={!canClick}
-                  aria-label={ch.shortTitle}
-                  onClick={() => scrollToElement(`quiz-stage-${ch.id}`)}
-                  className={`rounded-md py-1 text-center text-[11px] font-semibold transition-colors ${
-                    isCurrent
-                      ? "bg-primary text-primary-foreground shadow-xs"
-                      : isDone
-                        ? "bg-emerald-500/15 text-emerald-700 hover:bg-emerald-500/25 dark:text-emerald-300"
-                        : "bg-muted/70 text-muted-foreground opacity-60"
-                  }`}
-                >
-                  {isDone && !isCurrent ? "✓" : ch.id === 0 ? "Intro" : ch.id}
-                </button>
-              )
-            })}
-          </div>
-
-          {/* Tablet/Desktop: full labelled stage pills */}
-          <div className="hidden flex-wrap gap-1.5 sm:flex">
-            {CHAPTERS.map((ch) => {
-              const isCurrent = !completed && activeStage === ch.id
-              const isDone = completed || ch.id < maxUnlocked
-              const canClick = ch.id <= maxUnlocked || completed
-              return (
-                <button
-                  key={ch.id}
-                  type="button"
-                  disabled={!canClick}
-                  onClick={() => scrollToElement(`quiz-stage-${ch.id}`)}
-                  className={`shrink-0 rounded-md px-2.5 py-0.5 text-[11px] font-medium transition-colors ${
-                    isCurrent
-                      ? "bg-primary text-primary-foreground shadow-xs"
-                      : isDone
-                        ? "bg-emerald-500/15 text-emerald-700 hover:bg-emerald-500/25 dark:text-emerald-300"
-                        : "bg-muted/60 text-muted-foreground opacity-60"
-                  }`}
-                >
-                  {isDone && !isCurrent ? "✓ " : ""}
-                  {ch.shortTitle}
-                </button>
-              )
-            })}
-          </div>
-
-          <LockyClippyGuide activeStage={activeStage} maxUnlocked={maxUnlocked} completed={completed} />
-        </div>
-      </div>
+      {/* Mount full-width sticky Crack the Vault bar cleanly inside <header> (zero 50vw overflow!) */}
+      {subheaderSlot ? createPortal(progressBarContent, subheaderSlot) : progressBarContent}
 
       {/* Header Back link */}
       <div className="quiz-no-print relative z-10 flex flex-wrap items-center justify-between gap-3">

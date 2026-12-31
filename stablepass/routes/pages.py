@@ -1,10 +1,22 @@
-"""SPA page and health routes."""
+"""SPA page, SEO, and health routes."""
 
 from __future__ import annotations
 
-from flask import jsonify, redirect
+from flask import Response, jsonify, redirect
 
-from ..frontend import frontend_ready, serve_frontend
+from ..frontend import SITE_ORIGIN, frontend_ready, serve_frontend
+
+SITEMAP_ENTRIES = (
+    ("/", "weekly", "1.0"),
+    ("/generate", "weekly", "0.95"),
+    ("/check", "weekly", "0.9"),
+    ("/analyse", "weekly", "0.9"),
+    ("/quiz", "weekly", "0.85"),
+    ("/understand", "monthly", "0.85"),
+    ("/news", "daily", "0.8"),
+    ("/about", "monthly", "0.6"),
+    ("/contact", "monthly", "0.5"),
+)
 
 
 def register(app):
@@ -20,6 +32,33 @@ def register(app):
             ),
             503,
         )
+
+    @app.route("/robots.txt")
+    def robots_txt():
+        body = (
+            "User-agent: *\n"
+            "Allow: /\n"
+            "Disallow: /api/\n"
+            "Disallow: /process\n"
+            "Disallow: /check-password\n"
+            "Disallow: /analyze-password\n"
+            f"\nSitemap: {SITE_ORIGIN}/sitemap.xml\n"
+        )
+        return Response(body, mimetype="text/plain; charset=utf-8")
+
+    @app.route("/sitemap.xml")
+    def sitemap_xml():
+        items = "\n".join(
+            f"  <url><loc>{SITE_ORIGIN}{path}</loc><changefreq>{freq}</changefreq><priority>{priority}</priority></url>"
+            for path, freq, priority in SITEMAP_ENTRIES
+        )
+        xml = (
+            '<?xml version="1.0" encoding="UTF-8"?>\n'
+            '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'
+            f"{items}\n"
+            "</urlset>\n"
+        )
+        return Response(xml, mimetype="application/xml; charset=utf-8")
 
     @app.route("/healthz")
     def healthz():

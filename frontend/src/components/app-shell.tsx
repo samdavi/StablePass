@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react"
-import { NavLink, Outlet } from "react-router-dom"
+import { NavLink, Outlet, useLocation } from "react-router-dom"
 import {
   BookOpenIcon,
   Gamepad2Icon,
@@ -29,6 +29,7 @@ import {
 } from "@/components/ui/sheet"
 import { Toaster } from "@/components/ui/sonner"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
+import { applyRouteSeo } from "@/lib/seo"
 import { cn } from "@/lib/utils"
 
 const links = [
@@ -60,12 +61,17 @@ const DOCKER_HUB_URL = "https://hub.docker.com/r/secbysam/stablepass"
 const GITHUB_URL = "https://github.com/samdavi/StablePass"
 
 export function AppShell() {
+  const { pathname } = useLocation()
   const { theme, setTheme } = useTheme()
   const [menuOpen, setMenuOpen] = useState(false)
   const headerRef = useRef<HTMLElement | null>(null)
   const isDark =
     theme === "dark" ||
     (theme === "system" && window.matchMedia("(prefers-color-scheme: dark)").matches)
+
+  useEffect(() => {
+    applyRouteSeo(pathname)
+  }, [pathname])
 
   useEffect(() => {
     const header = headerRef.current
@@ -197,8 +203,9 @@ export function AppShell() {
           </div>
         </div>
         <NewsTicker />
+        <div id="app-subheader-slot" className="w-full" />
       </header>
-      <main className="mx-auto flex w-full max-w-6xl flex-1 flex-col px-4 py-6 sm:px-6 sm:py-8">
+      <main className="mx-auto flex w-full max-w-6xl min-w-0 flex-1 flex-col px-4 py-6 sm:px-6 sm:py-8">
         <Outlet />
       </main>
       <footer className="mt-8 border-t border-border/80 bg-card/65">

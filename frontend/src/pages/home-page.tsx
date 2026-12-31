@@ -72,7 +72,7 @@ const pages = [
 
 export function HomePage() {
   return (
-    <div className="grid gap-10">
+    <div className="grid min-w-0 grid-cols-1 gap-10">
       <section className="animate-rise grid gap-5">
         <p className="text-sm font-medium text-primary">StablePass</p>
         <h1 className="max-w-3xl text-3xl font-semibold tracking-tight sm:text-4xl lg:text-5xl">
