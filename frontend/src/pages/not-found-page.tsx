@@ -1,7 +1,3 @@
-import { Link } from "react-router-dom"
-
-import { Button } from "@/components/ui/button"
-
 export function NotFoundPage() {
   return (
     <div className="grid min-w-0 grid-cols-1 gap-4 py-10 text-center">
@@ -10,7 +6,7 @@ export function NotFoundPage() {
       <img
         src="https://media.giphy.com/media/26xBQSVMbdZCRctri/giphy.gif"
         alt="Facepalm"
-        className="mx-auto mt-2 rounded-2xl shadow-sm"
+        className="mx-auto mt-2 max-w-full rounded-2xl shadow-sm"
       />
       <p className="text-sm text-muted-foreground">
         <a
@@ -22,26 +18,6 @@ export function NotFoundPage() {
           Photo credit of Giphy
         </a>
       </p>
-      <div className="flex flex-wrap justify-center gap-2">
-        <Button asChild>
-          <Link to="/">Home</Link>
-        </Button>
-        <Button asChild variant="outline">
-          <Link to="/generate">Generate a password</Link>
-        </Button>
-        <Button asChild variant="outline">
-          <Link to="/check">Check a password</Link>
-        </Button>
-        <Button asChild variant="outline">
-          <Link to="/analyse">Analyse a password</Link>
-        </Button>
-        <Button asChild variant="outline">
-          <Link to="/understand">Understand passwords</Link>
-        </Button>
-        <Button asChild variant="outline">
-          <Link to="/news">News</Link>
-        </Button>
-      </div>
     </div>
   )
 }
