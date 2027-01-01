@@ -2,9 +2,10 @@ import { Badge } from "@/components/ui/badge"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 
 export type TriedPassword = {
+  id?: string
   attempt: number
   password: string
-  status: "checking" | "failed" | "accepted" | "stopped"
+  status: "checking" | "failed" | "compliance_failed" | "accepted" | "stopped"
   detail?: string
 }
 
@@ -20,17 +21,21 @@ export function TriedPasswords({ attempts, limit, visible = attempts.length > 0,
     return null
   }
 
+  const lookupAttempts = attempts.filter((item) => item.status !== "compliance_failed").length
+  const rejectedCompliance = attempts.filter((item) => item.status === "compliance_failed").length
   const description = attempts.length
-    ? `${attempts.length} of ${limit} checked in this run. Failed passwords were found online and discarded.`
-    : "Each candidate appears here as it is checked, so you can scan the history without reading the full status feed."
+    ? `${lookupAttempts} of ${limit} checked online${rejectedCompliance ? ` · ${rejectedCompliance} filtered out by compliance/pattern checks` : ""}. Failed candidates did not meet selected targets or were found online and were discarded.`
+    : "Each candidate appears here as it is tested against compliance targets and leak sources."
 
   const list = attempts.length ? (
     <div className="max-h-64 overflow-y-auto pr-1">
       <ul className="grid gap-2">
-        {attempts.map((attempt) => (
-          <li key={attempt.attempt} className="rounded-xl border bg-muted/40 px-3 py-2">
+        {attempts.map((attempt, idx) => (
+          <li key={attempt.id || `${attempt.status}-${attempt.attempt}-${idx}`} className="rounded-xl border bg-muted/40 px-3 py-2">
             <div className="flex flex-wrap items-center gap-2">
-              <span className="text-xs tabular-nums text-muted-foreground">#{attempt.attempt}</span>
+              <span className="text-xs tabular-nums text-muted-foreground">
+                {attempt.status === "compliance_failed" ? "Filter" : `#${attempt.attempt}`}
+              </span>
               <Badge variant={badgeVariant(attempt.status)}>{statusLabel(attempt.status)}</Badge>
               <span className="font-mono text-sm break-all">{attempt.password}</span>
             </div>
@@ -70,6 +75,7 @@ function statusLabel(status: TriedPassword["status"]) {
   if (status === "checking") return "Checking"
   if (status === "accepted") return "Accepted"
   if (status === "stopped") return "Stopped"
+  if (status === "compliance_failed") return "Failed · Compliance"
   return "Failed"
 }
 

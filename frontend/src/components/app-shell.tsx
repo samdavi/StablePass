@@ -2,9 +2,11 @@ import { useEffect, useRef, useState } from "react"
 import { NavLink, Outlet, useLocation } from "react-router-dom"
 import {
   BookOpenIcon,
+  ClipboardCheckIcon,
+  Code2Icon,
   Gamepad2Icon,
+  HomeIcon,
   InfoIcon,
-  MailIcon,
   MenuIcon,
   MoonIcon,
   NewspaperIcon,
@@ -36,25 +38,27 @@ const links = [
   { to: "/generate", label: "Generate", icon: SparklesIcon },
   { to: "/check", label: "Check", icon: SearchIcon },
   { to: "/analyse", label: "Analyse", icon: ShieldCheckIcon },
+  { to: "/compliance", label: "Compliance", icon: ClipboardCheckIcon },
   { to: "/understand", label: "Understand", icon: BookOpenIcon },
   { to: "/quiz", label: "Quiz", icon: Gamepad2Icon },
   { to: "/news", label: "News", icon: NewspaperIcon },
+  { to: "/dev", label: "Dev", icon: Code2Icon },
   { to: "/about", label: "About", icon: InfoIcon },
-  { to: "/contact", label: "Contact", icon: MailIcon },
 ]
 
 const toolFooterLinks = [
   { to: "/generate", label: "Generate Password" },
   { to: "/check", label: "Check Password" },
   { to: "/analyse", label: "Analyse Password" },
+  { to: "/dev", label: "Developer API (/dev)" },
   { to: "/quiz", label: "Crack the Vault Quiz" },
 ]
 
 const learnFooterLinks = [
+  { to: "/compliance", label: "Compliance Standards" },
   { to: "/understand", label: "Understand Passwords" },
   { to: "/news", label: "Breach News" },
-  { to: "/about", label: "About" },
-  { to: "/contact", label: "Contact" },
+  { to: "/about", label: "About & Contact" },
 ]
 
 const DOCKER_HUB_URL = "https://hub.docker.com/r/secbysam/stablepass"
@@ -90,12 +94,12 @@ export function AppShell() {
   return (
     <div className="flex min-h-svh flex-col overflow-x-clip">
       <header ref={headerRef} className="sticky top-0 z-40 border-b border-border bg-background shadow-xs">
-        <div className="mx-auto flex w-full max-w-6xl items-center justify-between gap-3 px-4 py-3 sm:px-6">
-          <NavLink to="/" className="flex min-w-0 items-center gap-2 font-semibold tracking-tight">
+        <div className="mx-auto flex w-full max-w-7xl items-center justify-between gap-2 px-4 py-3 sm:px-6">
+          <NavLink to="/" className="flex shrink-0 items-center gap-2 font-semibold tracking-tight">
             <StablePassLogo className="size-9 shrink-0" />
-            <span className="truncate">StablePass</span>
+            <span className="whitespace-nowrap">StablePass</span>
           </NavLink>
-          <nav className="hidden items-center gap-1 lg:flex">
+          <nav className="hidden items-center gap-0.5 xl:flex" aria-label="Primary navigation">
             {links.map((link) => (
               <NavLink
                 key={link.to}
@@ -103,19 +107,19 @@ export function AppShell() {
                 end={link.to === "/generate"}
                 className={({ isActive }) =>
                   cn(
-                    "inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-sm transition-colors",
+                    "inline-flex items-center gap-1 rounded-full px-2.5 py-1.5 text-[13px] whitespace-nowrap transition-colors",
                     isActive
                       ? "bg-primary text-primary-foreground"
                       : "text-muted-foreground hover:bg-muted hover:text-foreground"
                   )
                 }
               >
-                <link.icon className="size-3.5" />
+                <link.icon className="size-3.5 shrink-0" />
                 {link.label}
               </NavLink>
             ))}
           </nav>
-          <div className="flex items-center gap-2">
+          <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
             <Tooltip>
               <TooltipTrigger asChild>
                 <Button variant="outline" size="icon" asChild>
@@ -157,7 +161,7 @@ export function AppShell() {
             </Tooltip>
             <Sheet open={menuOpen} onOpenChange={setMenuOpen}>
               <SheetTrigger asChild>
-                <Button variant="outline" size="icon" className="lg:hidden" aria-label="Open menu">
+                <Button variant="outline" size="icon" className="xl:hidden" aria-label="Open menu">
                   <MenuIcon />
                 </Button>
               </SheetTrigger>
@@ -173,11 +177,12 @@ export function AppShell() {
                     onClick={() => setMenuOpen(false)}
                     className={({ isActive }) =>
                       cn(
-                        "rounded-xl px-3 py-2.5 text-sm",
+                        "inline-flex items-center gap-2 rounded-xl px-3 py-2.5 text-sm",
                         isActive ? "bg-primary text-primary-foreground" : "hover:bg-muted"
                       )
                     }
                   >
+                    <HomeIcon className="size-4" />
                     Home
                   </NavLink>
                   {links.map((link) => (

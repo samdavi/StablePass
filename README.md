@@ -10,9 +10,11 @@
   <a href="https://hub.docker.com/r/secbysam/stablepass"><img src="https://img.shields.io/docker/image-size/secbysam/stablepass/latest" alt="Docker image size" /></a>
 </p>
 
-**StablePass** is a powerful tool designed to generate secure, random passwords that are specifically engineered to withstand common cyberattacks.
+**StablePass** is a free, open-source password security toolkit designed to generate, check, and analyse passwords engineered to withstand modern cyberattacks.
 
 Unlike standard generators, every password created by StablePass is automatically checked against public leak and hash-lookup sources, including **Have I Been Pwned**, **Weakpass**, **Gromweb**, **HashDecryption**, **CrackCrypt**, and **NTLM.PW**. If a generated password’s hash is found (meaning it can be reversed to plaintext or is already known from breaches), StablePass discards it and generates a new one. Sites that time out, rate-limit, or are unavailable are skipped.
+
+> 👨‍💻 **For Developers & Technical Reviewers:** Looking for the full system architecture, tech stack decisions, security engineering, fail-fast optimizations, API design, and CI/CD deep dive? Read **[`README_DEV.md`](README_DEV.md)**.
 
 ![StablePass Home](https://raw.githubusercontent.com/samdavi/StablePass/main/assets/Home-screenshot.png)
 
@@ -50,9 +52,10 @@ This approach ensures passwords are not just mathematically complex, but also re
 ## ✨ Features
 
 - **Rainbow-Table & Breach Resistance** – Automatically verifies every generated password against **Have I Been Pwned** (k-anonymity) and 5 direct reverse-hash lookup sources before showing it to you
-- **Password Generation Settings & Crack-Time Estimates** – Choose **Maximum Compliance** (20-char random), **Balanced & Memorable** (unrelated random word passphrase), **Just Secure Enough** (12-char legacy baseline), or **Custom** (**Super Secure**, **Memorable**, or **Pronounceable** with custom separators, minimums, and ambiguous-character filtering), each with live estimated attacker crack times (offline fast GPU & slow hash)
-- **Compliance & Quality Targets** – Tick exactly which standards (**NIST SP 800-63B-4**, **OWASP**, **CISA**, **NCSC**), 7-pillar pattern checks, and guessing-time goals your generated password must pass
+- **Password Generation Settings, Shareable Links & YAML Configs** – Choose **Maximum Compliance** (20-char random), **Balanced & Memorable** (unrelated random word passphrase), **Just Secure Enough** (12-char legacy baseline), **12 one-click single-standard presets**, or **Custom** (**Super Secure**, **Memorable**, or **Pronounceable** with length, per-type minimums, separators, and ambiguous-character filtering), each with live estimated attacker crack times, instant impossible-setting **fast-fail** checks, live candidate rejection streaming, plus **Copy link**, **Copy YAML**, and **Paste YAML** for sharing policies across teams
+- **All 12 Industry Compliance Standards (`/compliance`)** – Native Pass/Fail checks in Analyse, one-click presets in Generate, and a dedicated reference page with official framework logos and a floating Table of Contents covering **NIST SP 800-63B-4**, **OWASP Auth & ASVS 5.0**, **CISA**, **UK NCSC**, **PCI DSS v4.0.1**, **ISO/IEC 27001:2022**, **SOC 2**, **HIPAA**, **UK Cyber Essentials**, **CIS Controls v8.1**, **EU/UK GDPR & NIS2**, and **BSI & ANSSI**
 - **7-Pillar Local Password Analyser** – Runs 48 local checks in milliseconds (policy masks, 2D/numpad/non-QWERTY keyboard walks, cracking-rule mutations & ROT13/shift ciphers, seasonal/calendar clichés, personal categories, Shannon entropy, compressibility, and n-gram scoring) with a **0–100 score**, **Playful Roast** taglines, celebratory confetti on `85+`, clear **PASS / FAIL** dropdowns, and collapsible **Technical Metadata**
+- **Developer JSON API & OpenAPI 3.1 Explorer (`/dev`)** – Free, zero-storage REST API (`/dev/generate`, `/dev/check`, `/dev/analyse`, `/dev/compliance`, and `/dev/openapi.json`) with a native Swagger-style interactive explorer, live cURL/JavaScript/Python/YAML/URL builders, CORS, rate limiting, and hard timeout/concurrency protections
 - **Interactive Security Quiz ("Crack the Vault")** – 7-stage beginner-friendly hands-on quiz covering login hashing, drag-and-drop storage order, SQL injection hash leaks, live rainbow-table cracking, password-reuse credential stuffing, 12 real-world hacker traps, and a final boss battle with a direct **PDF Certificate of Completion**
 - **Branded PDF & Text Reports** – Export any generated, checked, or analysed password as a clean, styled **PDF Security Report** (100% client-side) or `.txt` file
 - **Privacy First & Responsive** – Passwords are masked by default, never stored on the server, every page supports instant **Stop** with a backend watchdog and rate-limit notifications, and all pages are responsive across mobile, tablet, and desktop
@@ -84,7 +87,7 @@ The published image is on Docker Hub:
 docker pull secbysam/stablepass:latest
 ```
 
-You can also pull a specific release tag, for example `secbysam/stablepass:v1.1.0`.
+You can also pull a specific release tag, for example `secbysam/stablepass:v2.3.0`.
 
 ### 2. Run the Container
 
@@ -127,7 +130,9 @@ StablePass no longer depends on Search That Hash. Lookups are performed directly
 
 If every lookup site is unavailable, StablePass reports a lookup failure instead of treating the password as safe.
 
-Generation stops after 10 leaked or reversed candidates and asks for stronger settings. The lookup routes only accept requests that come from the same StablePass page, and each visitor is rate limited so the public endpoints cannot be spammed. On Render this uses the platform proxy headers automatically. Behind your own reverse proxy, set `TRUST_PROXY=yes`. Set `SECRET_KEY` if you want page sessions to survive a restart.
+Generation stops after 10 leaked or reversed candidates and asks for stronger settings (and fast-fails immediately if requested length/character types mathematically cannot satisfy selected compliance targets). Interactive web lookup routes enforce same-origin checks, CSRF tokens, and single-flight per-IP limits; the public `/dev/*` JSON API enforces per-IP rate limits, concurrency caps, a 64 KB payload ceiling, and a 15-second lookup deadline. On Render this uses platform proxy headers automatically; behind your own reverse proxy, set `TRUST_PROXY=yes`. Set `SECRET_KEY` if you want page sessions to survive a restart.
+
+For a full technical breakdown of the architecture, libraries, security trade-offs, and performance design, see **[`README_DEV.md`](README_DEV.md)**.
 
 ---
 

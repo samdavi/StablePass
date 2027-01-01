@@ -54,6 +54,7 @@ export type StreamEvent = {
   password?: string
   status?: string
   detail?: string
+  reasons?: string[]
   result?: string
   passwordstatus?: string
   lookup?: LookupSummary
@@ -346,6 +347,8 @@ export function errorTitle(code?: string) {
       return "Rate Limited"
     case "NoSafePasswordFound":
       return "Password settings are too weak"
+    case "IncompatibleSettings":
+      return "Settings conflict with selected targets"
     case "TimedOut":
       return "Lookup timed out"
     default:
@@ -372,6 +375,8 @@ export function errorMessage(code?: string, fallback?: string) {
       return "None of the lookup sites currently cover the hash types you selected. Choose common hash types, or include a type that a site can search."
     case "NoSafePasswordFound":
       return "StablePass tried 10 passwords with these settings and every one was found or reversed online. The complexity is very low and easily reversible. Increase the length and include uppercase letters, lowercase letters, numbers, and symbols."
+    case "IncompatibleSettings":
+      return "These password settings cannot satisfy the selected Compliance & quality targets. Increase length, enable more character types, or untick conflicting targets."
     case "RateLimited":
       return "You currently have another scan running or hit the lookup limit. Please wait for it to finish, manually cancel it, or wait a minute and try again."
     case "Busy":
@@ -392,20 +397,20 @@ export function createLookupId() {
   return `lookup-${Date.now()}-${Math.random().toString(16).slice(2)}`
 }
 
-export function cancelLookup(lookupId: string) {
+export function cancelLookup(lookupId: string, options?: { beacon?: boolean }): Promise<void> {
   if (!lookupId || !csrfToken) {
-    return
+    return Promise.resolve()
   }
   const formData = new FormData()
   formData.append("lookupId", lookupId)
   formData.append("csrf_token", csrfToken)
-  if (typeof navigator !== "undefined" && typeof navigator.sendBeacon === "function") {
+  if (options?.beacon && typeof navigator !== "undefined" && typeof navigator.sendBeacon === "function") {
     const sent = navigator.sendBeacon("/lookup-cancel", formData)
     if (sent) {
-      return
+      return Promise.resolve()
     }
   }
-  void fetch("/lookup-cancel", {
+  return fetch("/lookup-cancel", {
     method: "POST",
     body: formData,
     credentials: "same-origin",
@@ -414,6 +419,8 @@ export function cancelLookup(lookupId: string) {
       "X-CSRF-Token": csrfToken,
     },
   })
+    .then(() => undefined)
+    .catch(() => undefined)
 }
 
 export async function postLookupStream(

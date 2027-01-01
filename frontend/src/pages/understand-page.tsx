@@ -1,11 +1,9 @@
 import { type ReactNode } from "react"
 import { Link } from "react-router-dom"
 import {
-  ArrowRightIcon,
   BookOpenIcon,
   DatabaseIcon,
   FingerprintIcon,
-  Gamepad2Icon,
   KeyRoundIcon,
   LockIcon,
   SearchIcon,
@@ -16,7 +14,7 @@ import {
   UsersIcon,
 } from "lucide-react"
 
-import { Badge } from "@/components/ui/badge"
+import { QuizCallToAction } from "@/components/quiz-cta"
 import { HashingVideo, RealLifeExample } from "@/components/tool-explainer"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
@@ -62,47 +60,7 @@ export function UnderstandPage() {
         </div>
       </section>
 
-      <Card className="animate-rise relative overflow-hidden border-primary/35 bg-gradient-to-br from-primary/10 via-card to-emerald-500/10 shadow-sm">
-        <CardContent className="grid gap-5 p-6 sm:grid-cols-[1fr_auto] sm:items-center">
-          <div className="grid gap-2.5">
-            <div className="flex flex-wrap items-center gap-2">
-              <Badge className="gap-1.5">
-                <Gamepad2Icon className="size-3.5" />
-                Interactive Quiz
-              </Badge>
-              <Badge variant="outline">7 stages · Beginner friendly</Badge>
-            </div>
-            <h2 className="text-xl font-bold tracking-tight sm:text-2xl">
-              Learn how password hacking works by playing “Crack the Vault”
-            </h2>
-            <p className="max-w-2xl text-sm text-muted-foreground">
-              Try a live login hashing demo, drag &amp; drop the storage pipeline, simulate a SQL injection hash breach,
-              crack a stolen hash, stop password reuse, and defeat Hoodie the Hacker to earn your PDF certificate.
-            </p>
-            <div className="flex flex-wrap gap-2 pt-1">
-              <Button asChild size="lg" className="h-auto min-h-10 max-w-full whitespace-normal py-2 text-center">
-                <Link to="/quiz">
-                  <Gamepad2Icon className="shrink-0" />
-                  Play Crack the Vault &amp; Earn Certificate
-                  <ArrowRightIcon className="shrink-0" />
-                </Link>
-              </Button>
-            </div>
-          </div>
-          <div className="hidden items-center justify-center sm:flex">
-            <div className="flex items-center gap-3 rounded-2xl border bg-background/80 p-4 shadow-xs backdrop-blur">
-              <div className="flex size-14 items-center justify-center rounded-2xl bg-primary/15 text-primary">
-                <LockIcon className="size-7" />
-              </div>
-              <div className="text-xs font-medium text-muted-foreground">
-                <p className="font-semibold text-foreground">Drag &amp; Drop</p>
-                <p>Live Hash Cracking</p>
-                <p>Confetti Finale</p>
-              </div>
-            </div>
-          </div>
-        </CardContent>
-      </Card>
+      <QuizCallToAction />
 
       <Card className="animate-rise shadow-sm">
         <CardHeader>

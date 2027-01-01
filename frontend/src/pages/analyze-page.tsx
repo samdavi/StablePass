@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react"
-import { useLocation, useNavigate } from "react-router-dom"
+import { Link, useLocation, useNavigate } from "react-router-dom"
 import {
   ChevronDownIcon,
   ChevronUpIcon,
@@ -38,6 +38,14 @@ const PLACEHOLDER_COMPLIANCE = [
   { source: "OWASP ASVS 5.0", rule: "Minimum and recommended length" },
   { source: "CISA", rule: "Long, random, and unique" },
   { source: "NCSC", rule: "Prefer a long passphrase" },
+  { source: "PCI DSS v4.0.1", rule: "12+ chars, letters & numbers" },
+  { source: "ISO/IEC 27001:2022", rule: "Control 5.17 strength & blocklist" },
+  { source: "SOC 2 (CC6.1 / CC6.2)", rule: "12+ chars, 3+ character classes" },
+  { source: "HIPAA Security Rule", rule: "12+ chars, no dates or masks" },
+  { source: "UK Cyber Essentials", rule: "12+ chars, rejects common lists" },
+  { source: "CIS Controls v8.1", rule: "14+ chars standalone (Control 5.2)" },
+  { source: "EU/UK GDPR & NIS2", rule: "12+ chars & 60+ bits entropy" },
+  { source: "BSI & ANSSI", rule: "64+ bits entropy & 3+ classes" },
 ]
 
 const PLACEHOLDER_PILLARS = [
@@ -881,13 +889,21 @@ export function AnalyzePage() {
 
           {/* Compliance */}
           <div className="grid gap-4 border-t pt-6">
-            <div>
-              <h2 className="text-base font-semibold">Compliance</h2>
-              <p className="text-sm text-muted-foreground">
-                {hasResult
-                  ? `${passedCount} of ${totalChecks} published guidance checks passed across NIST, OWASP, CISA, and NCSC.`
-                  : "Pass/Fail checks against NIST, OWASP, CISA, and NCSC guidance appear here after analysis."}
-              </p>
+            <div className="flex flex-wrap items-start justify-between gap-2">
+              <div>
+                <h2 className="text-base font-semibold">Compliance</h2>
+                <p className="text-sm text-muted-foreground">
+                  {hasResult
+                    ? `${passedCount} of ${totalChecks} checks passed across all 12 industry standards (NIST, OWASP, CISA, NCSC, PCI DSS, ISO 27001, SOC 2, HIPAA, Cyber Essentials, CIS, GDPR/NIS2, and BSI/ANSSI).`
+                    : "Pass/Fail checks across 12 industry standards appear here after analysis."}
+                </p>
+              </div>
+              <Link
+                to="/compliance"
+                className="text-xs font-medium text-primary underline-offset-4 hover:underline"
+              >
+                Compare all 12 standards →
+              </Link>
             </div>
             <div className="grid gap-4">
             {complianceGroups ? (
@@ -916,9 +932,10 @@ export function AnalyzePage() {
                 ) : (
                   <Alert variant="success">
                     <ShieldCheckIcon />
-                    <AlertTitle>All {totalChecks} published guidance checks passed</AlertTitle>
+                    <AlertTitle>All {totalChecks} compliance checks passed</AlertTitle>
                     <AlertDescription>
-                      This password meets the checked NIST, OWASP, CISA, and NCSC length and blocklist recommendations.
+                      This password meets all 12 checked industry standards, including NIST, OWASP, CISA, NCSC, PCI DSS,
+                      ISO 27001, SOC 2, HIPAA, Cyber Essentials, CIS, GDPR/NIS2, and BSI/ANSSI.
                     </AlertDescription>
                   </Alert>
                 )}

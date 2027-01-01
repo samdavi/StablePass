@@ -113,7 +113,7 @@ export function CheckPage() {
       return
     }
 
-    const { controller, lookupId } = startLookup()
+    const { controller, lookupId } = await startLookup()
     setRunning(true)
     setShowInvalid(false)
     setError("")

@@ -3,6 +3,7 @@
 from .analyze import register as register_analyze
 from .api import register as register_api
 from .check import register as register_check
+from .dev import register as register_dev
 from .game import register as register_game
 from .generate import register as register_generate
 from .lookup import register as register_lookup
@@ -15,5 +16,6 @@ def register_routes(app):
     register_generate(app)
     register_check(app)
     register_analyze(app)
+    register_dev(app)
     register_lookup(app)
     register_pages(app)

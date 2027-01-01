@@ -35,6 +35,12 @@ export const ROUTE_SEO: Record<string, RouteSeo> = {
       "Analyse password strength locally against 7 pillars of weakness patterns, NIST SP 800-63B-4, OWASP, CISA, and NCSC guidelines, plus estimated attacker cracking times.",
     canonicalPath: "/analyse",
   },
+  "/compliance": {
+    title: "Password Compliance Standards (NIST, OWASP, PCI DSS, ISO 27001, SOC 2) — StablePass",
+    description:
+      "Compare password requirements across NIST SP 800-63B-4, OWASP, CISA, UK NCSC, PCI DSS v4.0.1, ISO 27001, SOC 2, HIPAA, Cyber Essentials, CIS Controls, GDPR/NIS2, and StablePass's 7 local pattern pillars.",
+    canonicalPath: "/compliance",
+  },
   "/understand": {
     title: "Understand Password Hashing, Salts & Attacks — StablePass",
     description:
@@ -53,17 +59,17 @@ export const ROUTE_SEO: Record<string, RouteSeo> = {
       "Track live Have I Been Pwned breach figures and the latest cybersecurity data-breach headlines in one place.",
     canonicalPath: "/news",
   },
-  "/about": {
-    title: "About StablePass — Open-Source Password Security Tool",
+  "/dev": {
+    title: "Developer JSON API (/dev) — StablePass",
     description:
-      "Learn how StablePass works, why it was built, and how it protects your privacy without storing passwords.",
-    canonicalPath: "/about",
+      "Free JSON REST API for rainbow-table-safe password generation (/dev/generate), breach checking (/dev/check), 48-check strength analysis (/dev/analyse), and 12 compliance standards (/dev/compliance).",
+    canonicalPath: "/dev",
   },
-  "/contact": {
-    title: "Contact — StablePass",
+  "/about": {
+    title: "About & Contact — StablePass",
     description:
-      "Send feedback, report an issue, or contribute to StablePass on GitHub.",
-    canonicalPath: "/contact",
+      "Learn how StablePass works, the research behind it, how it protects your privacy, and how to send feedback or report an issue.",
+    canonicalPath: "/about",
   },
 }
 

@@ -46,6 +46,7 @@ def configure_app(app):
     secret = os.getenv("SECRET_KEY", "").strip()
     app.secret_key = secret or secrets.token_hex(32)
     app.config.update(
+        MAX_CONTENT_LENGTH=64 * 1024,
         SESSION_COOKIE_HTTPONLY=True,
         SESSION_COOKIE_SAMESITE="Lax",
         SESSION_COOKIE_SECURE=bool(os.getenv("RENDER")) or env_flag("SESSION_COOKIE_SECURE"),
@@ -108,17 +109,24 @@ def configure_app(app):
             response = api_error("RateLimited", 429)
             response.headers["Retry-After"] = str(retry_after)
             return response
-        if not limiter.begin(client_ip):
+        slot_id = (request.form.get("lookupId") or "").strip() or secrets.token_hex(8)
+        if not limiter.begin(client_ip, slot_id, is_cancelled=lookups.is_cancelled):
+            limiter.refund(client_ip, request.path, limits)
             return api_error("Busy", 429)
 
         request.environ["stablepass.lookup_started"] = True
         request.environ["stablepass.lookup_ip"] = client_ip
+        request.environ["stablepass.lookup_slot"] = slot_id
+        request.environ["stablepass.lookup_limits"] = limits
         return None
 
     @app.teardown_request
     def release_lookup_slot(exc):
         if request.environ.get("stablepass.lookup_started"):
-            limiter.end(request.environ.get("stablepass.lookup_ip") or request.remote_addr or "unknown")
+            limiter.end(
+                request.environ.get("stablepass.lookup_ip") or request.remote_addr or "unknown",
+                request.environ.get("stablepass.lookup_slot"),
+            )
             request.environ["stablepass.lookup_started"] = False
 
 
@@ -181,7 +189,7 @@ class RateLimiter:
     def __init__(self):
         self.lock = Lock()
         self.hits = defaultdict(deque)
-        self.active = defaultdict(int)
+        self.active_tokens = defaultdict(set)
 
     def allow(self, client_ip, path, limits):
         now = time.time()
@@ -199,20 +207,36 @@ class RateLimiter:
                 self.hits[(client_ip, path, window)].append(now)
             return True, 0
 
-    def begin(self, client_ip):
+    def refund(self, client_ip, path, limits):
         with self.lock:
-            if self.active[client_ip] >= 1:
+            for _, window in limits:
+                key = (client_ip, path, window)
+                stamps = self.hits.get(key)
+                if stamps:
+                    stamps.pop()
+
+    def begin(self, client_ip, slot_id, is_cancelled=None):
+        with self.lock:
+            tokens = self.active_tokens[client_ip]
+            if is_cancelled and tokens:
+                stale = {tok for tok in tokens if is_cancelled(tok)}
+                tokens.difference_update(stale)
+            if len(tokens) >= 1 and slot_id not in tokens:
                 return False
-            self.active[client_ip] += 1
+            tokens.add(slot_id)
             return True
 
-    def end(self, client_ip):
+    def end(self, client_ip, slot_id=None):
         with self.lock:
-            current = self.active.get(client_ip, 0)
-            if current <= 1:
-                self.active.pop(client_ip, None)
+            tokens = self.active_tokens.get(client_ip)
+            if not tokens:
+                return
+            if slot_id is None:
+                tokens.clear()
             else:
-                self.active[client_ip] = current - 1
+                tokens.discard(slot_id)
+            if not tokens:
+                self.active_tokens.pop(client_ip, None)
 
     def _prune(self, now):
         stale = [key for key, stamps in self.hits.items() if not stamps or now - stamps[-1] > 3600]
@@ -242,6 +266,13 @@ class LookupRegistry:
             current[1].set()
             return True
 
+    def is_cancelled(self, lookup_id):
+        with self.lock:
+            current = self.lookups.get(lookup_id)
+            if not current:
+                return False
+            return current[1].is_set()
+
     def finish(self, lookup_id):
         with self.lock:
             current = self.lookups.pop(lookup_id, None)
@@ -255,13 +286,34 @@ def lookup_registry():
     return current_app.extensions["stablepass_lookups"]
 
 
+def rate_limiter():
+    from flask import current_app
+
+    return current_app.extensions["stablepass_limiter"]
+
+
 def start_lookup(lookup_id, client_ip):
     return lookup_registry().start(lookup_id, client_ip)
 
 
 def cancel_lookup(lookup_id, client_ip):
-    return lookup_registry().cancel(lookup_id, client_ip)
+    cancelled = lookup_registry().cancel(lookup_id, client_ip)
+    # Immediately release the active concurrency slot so the user can restart right after clicking Stop
+    rate_limiter().end(client_ip, lookup_id)
+    return cancelled
 
 
 def finish_lookup(lookup_id):
     lookup_registry().finish(lookup_id)
+
+
+def refund_request_rate_limit():
+    """Refund the current request's rate-limit hit on fast-fail validation errors."""
+    if not request.environ.get("stablepass.lookup_started"):
+        return
+    client_ip = request.environ.get("stablepass.lookup_ip") or request.remote_addr or "unknown"
+    limits = request.environ.get("stablepass.lookup_limits")
+    if limits:
+        rate_limiter().refund(client_ip, request.path, limits)
+    rate_limiter().end(client_ip, request.environ.get("stablepass.lookup_slot"))
+    request.environ["stablepass.lookup_started"] = False
