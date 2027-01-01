@@ -1,6 +1,8 @@
-import { BookOpenIcon, DatabaseIcon, ShuffleIcon, SparklesIcon, UsersIcon } from "lucide-react"
+import { useEffect } from "react"
+import { BookOpenIcon, DatabaseIcon, MailIcon, ShuffleIcon, SparklesIcon, UsersIcon } from "lucide-react"
 import { Link } from "react-router-dom"
 
+import { GitHubLogo } from "@/components/brand-icons"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 
@@ -53,10 +55,21 @@ const generatorGaps = [
 ]
 
 export function AboutPage() {
+  useEffect(() => {
+    if (window.location.hash === "#contact") {
+      const target = document.getElementById("contact")
+      if (target) {
+        const headerHeight = document.querySelector("header")?.getBoundingClientRect().height ?? 108
+        const top = Math.max(0, target.getBoundingClientRect().top + window.scrollY - headerHeight - 20)
+        window.scrollTo({ top, behavior: "smooth" })
+      }
+    }
+  }, [])
+
   return (
     <div className="grid min-w-0 grid-cols-1 gap-8">
       <section className="animate-rise grid max-w-3xl gap-3">
-        <p className="text-sm font-medium text-primary">About</p>
+        <p className="text-sm font-medium text-primary">About &amp; Contact</p>
         <h1 className="text-3xl font-semibold tracking-tight sm:text-4xl lg:text-5xl">
           A tool used to keep your passwords safe.
         </h1>
@@ -152,6 +165,30 @@ export function AboutPage() {
             Bootstrap, jQuery, and Search-That-Hash prototype with a React interface, direct multi-source hash lookups,
             and Have I Been Pwned k-anonymity breach checks.
           </p>
+        </CardContent>
+      </Card>
+
+      <Card id="contact" className="animate-rise scroll-mt-36 border-primary/25 bg-primary/[0.03] shadow-sm">
+        <CardHeader>
+          <MailIcon className="mb-2 size-5 text-primary" />
+          <CardTitle>Contact &amp; Feedback</CardTitle>
+          <CardDescription>
+            Have a bug report, feature idea, or question about StablePass? Reach out directly or open an issue on GitHub.
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="flex flex-wrap gap-2">
+          <Button asChild>
+            <a href="https://samdavi.com/contact" target="_blank" rel="noreferrer">
+              <MailIcon />
+              Send an email (samdavi.com)
+            </a>
+          </Button>
+          <Button asChild variant="outline">
+            <a href="https://github.com/samdavi/StablePass/issues" target="_blank" rel="noreferrer">
+              <GitHubLogo />
+              Report an issue on GitHub
+            </a>
+          </Button>
         </CardContent>
       </Card>
     </div>

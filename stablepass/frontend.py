@@ -35,6 +35,10 @@ ROUTE_META = {
         "Password Strength Analyser (48 Checks) — StablePass",
         "Analyse password strength locally against 7 pillars of weakness patterns, NIST SP 800-63B-4, OWASP, CISA, and NCSC guidelines, plus estimated attacker cracking times.",
     ),
+    "/compliance": (
+        "Password Compliance Standards (NIST, OWASP, PCI DSS, ISO 27001, SOC 2) — StablePass",
+        "Compare password requirements across NIST SP 800-63B-4, OWASP, CISA, UK NCSC, PCI DSS v4.0.1, ISO 27001, SOC 2, HIPAA, Cyber Essentials, CIS Controls, GDPR/NIS2, and StablePass's 7 local pattern pillars.",
+    ),
     "/understand": (
         "Understand Password Hashing, Salts & Attacks — StablePass",
         "A clear beginner-friendly guide to password hashing, rainbow tables, dictionary attacks, credential stuffing, phishing, and NIST/OWASP password guidance.",
@@ -47,14 +51,26 @@ ROUTE_META = {
         "Live Data Breach & Password Leak News — StablePass",
         "Track live Have I Been Pwned breach figures and the latest cybersecurity data-breach headlines in one place.",
     ),
+    "/dev": (
+        "Developer JSON API (/dev) — StablePass",
+        "Free JSON REST API for rainbow-table-safe password generation (/dev/generate), breach checking (/dev/check), 48-check strength analysis (/dev/analyse), and 12 compliance standards (/dev/compliance).",
+    ),
     "/about": (
-        "About StablePass — Open-Source Password Security Tool",
-        "Learn how StablePass works, why it was built, and how it protects your privacy without storing passwords.",
+        "About & Contact — StablePass",
+        "Learn how StablePass works, the research behind it, how it protects your privacy, and how to send feedback or report an issue.",
     ),
-    "/contact": (
-        "Contact — StablePass",
-        "Send feedback, report an issue, or contribute to StablePass on GitHub.",
-    ),
+}
+
+ROUTE_BREADCRUMBS = {
+    "/generate": "Generate Password",
+    "/check": "Check Password",
+    "/analyse": "Analyse Password",
+    "/compliance": "Compliance Standards",
+    "/understand": "Understand Passwords",
+    "/quiz": "Crack the Vault Quiz",
+    "/news": "Breach News",
+    "/dev": "Developer API",
+    "/about": "About & Contact",
 }
 
 
@@ -119,6 +135,48 @@ def _inject_route_meta(html_text: str) -> str:
         count=1,
         flags=re.S,
     )
+    html_text = re.sub(
+        r'<meta\s+name="twitter:title"\s+content="[^"]*"\s*/?>',
+        lambda _: f'<meta name="twitter:title" content="{safe_title}" />',
+        html_text,
+        count=1,
+        flags=re.S,
+    )
+    html_text = re.sub(
+        r'<meta\s+name="twitter:description"\s+content="[^"]*"\s*/?>',
+        lambda _: f'<meta name="twitter:description" content="{safe_desc}" />',
+        html_text,
+        count=1,
+        flags=re.S,
+    )
+    crumb_label = ROUTE_BREADCRUMBS.get(req_path)
+    if crumb_label and "</head>" in html_text:
+        breadcrumb_ld = json.dumps(
+            {
+                "@context": "https://schema.org",
+                "@type": "BreadcrumbList",
+                "itemListElement": [
+                    {
+                        "@type": "ListItem",
+                        "position": 1,
+                        "name": "Home",
+                        "item": f"{SITE_ORIGIN}/",
+                    },
+                    {
+                        "@type": "ListItem",
+                        "position": 2,
+                        "name": crumb_label,
+                        "item": canonical,
+                    },
+                ],
+            },
+            separators=(",", ":"),
+        ).replace("<", "\\u003c")
+        html_text = html_text.replace(
+            "</head>",
+            f'    <script type="application/ld+json">{breadcrumb_ld}</script>\n  </head>',
+            1,
+        )
     return html_text
 
 

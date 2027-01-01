@@ -310,8 +310,11 @@ def _salt_pepper_hashes(password, salt, pepper):
     return variants
 
 
-def _compliance(password, counts, findings, rules):
+def _compliance(password, counts, findings, rules, entropy_bits=0.0):
     length = counts["length"]
+    has_alpha = (counts["lowercase"] + counts["uppercase"]) > 0
+    has_numbers = counts["numbers"] > 0
+    classes = sum(1 for key in ("lowercase", "uppercase", "numbers", "symbols") if counts[key] > 0)
     checks = []
 
     def add(source, rule, passed, detail, url):
@@ -330,6 +333,7 @@ def _compliance(password, counts, findings, rules):
     asvs_rec = int(rules.get("asvsRecommendedLength") or 15)
     cisa_min = int(rules.get("cisaMinLength") or 16)
 
+    # 1. NIST SP 800-63B-4
     add(
         "NIST SP 800-63B-4",
         f"At least {nist_single} characters when the password is used on its own",
@@ -362,6 +366,8 @@ def _compliance(password, counts, findings, rules):
         "NIST does not require uppercase, lowercase, numbers, or symbols. Length and blocklists matter more.",
         "https://pages.nist.gov/800-63-4/sp800-63b.html",
     )
+
+    # 2. OWASP Authentication Cheat Sheet & ASVS 5.0
     add(
         "OWASP Authentication Cheat Sheet",
         f"At least {owasp_single} characters if the password can be used on its own",
@@ -376,6 +382,8 @@ def _compliance(password, counts, findings, rules):
         f"ASVS L1 minimum is {asvs_min}. This password is {length} characters.",
         "https://github.com/OWASP/ASVS/blob/master/5.0/en/0x15-V6-Authentication.md",
     )
+
+    # 3. CISA
     add(
         "CISA",
         f"At least {cisa_min} characters, random, and unique",
@@ -383,12 +391,173 @@ def _compliance(password, counts, findings, rules):
         "CISA asks for a long random password or a passphrase of unrelated words.",
         "https://www.cisa.gov/secure-our-world/use-strong-passwords",
     )
+
+    # 4. UK NCSC
     add(
         "NCSC",
         "Prefer a long passphrase over short complex passwords",
         length >= 15 and (counts["spaces"] > 0 or length >= 16) and not findings["commonPassword"],
         "NCSC recommends three random words, or another long memorable password that is not commonly used.",
         "https://www.ncsc.gov.uk/collection/passwords",
+    )
+
+    # 5. PCI DSS v4.0.1 (Req. 8.3.6)
+    add(
+        "PCI DSS v4.0.1",
+        "At least 12 characters in length (Req. 8.3.6)",
+        length >= 12,
+        f"This password is {length} characters. PCI DSS v4.0.1 mandates 12+ characters (or 8+ only if a system cannot support 12).",
+        "https://www.pcisecuritystandards.org/document_library/",
+    )
+    add(
+        "PCI DSS v4.0.1",
+        "Contains both alphabetic and numeric characters",
+        has_alpha and has_numbers,
+        "Contains both letters and numbers." if (has_alpha and has_numbers) else "PCI DSS Req. 8.3.6 requires both alphabetic and numeric characters.",
+        "https://www.pcisecuritystandards.org/document_library/",
+    )
+    add(
+        "PCI DSS v4.0.1",
+        "Not a common or easily guessed password",
+        not findings["commonPassword"],
+        "Cleared local common/leaked password patterns." if not findings["commonPassword"] else f"Matched common pattern '{findings['commonPasswordMatch']}'.",
+        "https://www.pcisecuritystandards.org/document_library/",
+    )
+
+    # 6. ISO/IEC 27001:2022 & ISO 27002 (Control 5.17)
+    add(
+        "ISO/IEC 27001:2022",
+        "Strong length (12+ characters) aligned with Control 5.17 authentication policy",
+        length >= 12,
+        f"This password is {length} characters. ISO 27002 Control 5.17 requires risk-appropriate length and strength.",
+        "https://www.iso.org/standard/27001",
+    )
+    add(
+        "ISO/IEC 27001:2022",
+        "Free from dictionary, default, keyboard-walk, and policy-mask patterns",
+        not findings["commonPassword"] and not findings["commonWordMatch"] and not findings["corporateMask"] and not findings["keyboardWalk"],
+        (
+            "Cleared common dictionary, default credential, walk, and mask checks."
+            if (not findings["commonPassword"] and not findings["commonWordMatch"] and not findings["corporateMask"] and not findings["keyboardWalk"])
+            else "Contains an easily guessable word, default credential, keyboard walk, or predictable mask."
+        ),
+        "https://www.iso.org/standard/27001",
+    )
+
+    # 7. SOC 2 (CC6.1 / CC6.2)
+    add(
+        "SOC 2 (CC6.1 / CC6.2)",
+        "At least 12 characters with 3+ character classes (enterprise baseline)",
+        length >= 12 and classes >= 3,
+        f"Length {length} with {classes} of 4 character types (SOC 2 audits typically expect 12+ chars and 3+ types).",
+        "https://www.aicpa-cima.com/topic/audit-assurance/audit-and-assurance-greater-than-soc-2",
+    )
+    add(
+        "SOC 2 (CC6.1 / CC6.2)",
+        "Must not match known breached or corporate-mask passwords",
+        not findings["commonPassword"] and not findings["corporateMask"],
+        "Cleared local breach and corporate-mask patterns." if (not findings["commonPassword"] and not findings["corporateMask"]) else "Matched a common breach or Word123! corporate mask.",
+        "https://www.aicpa-cima.com/topic/audit-assurance/audit-and-assurance-greater-than-soc-2",
+    )
+
+    # 8. HIPAA Security Rule (45 CFR §164.312)
+    add(
+        "HIPAA Security Rule",
+        "At least 12 characters aligned with HHS / NIST SP 800-66 guidance",
+        length >= 12,
+        f"This password is {length} characters. Modern HIPAA technical safeguards align with 12–15+ character authentication.",
+        "https://www.hhs.gov/hipaa/for-professionals/security/index.html",
+    )
+    add(
+        "HIPAA Security Rule",
+        "Free from common words, dates, seasonal rotations, or predictable masks",
+        not findings["commonPassword"] and not findings["dateLike"] and not findings["corporateMask"] and not findings["seasonYear"],
+        (
+            "Cleared common, date, seasonal, and corporate-mask checks."
+            if (not findings["commonPassword"] and not findings["dateLike"] and not findings["corporateMask"] and not findings["seasonYear"])
+            else "Contains a common word, date, season+year rotation, or predictable mask."
+        ),
+        "https://www.hhs.gov/hipaa/for-professionals/security/index.html",
+    )
+
+    # 9. UK Cyber Essentials & Plus
+    add(
+        "UK Cyber Essentials",
+        "At least 12 characters (15+ recommended when MFA is unavailable)",
+        length >= 12,
+        f"This password is {length} characters (Cyber Essentials requires 12+ chars with brute-force controls, or 15+ standalone).",
+        "https://www.ncsc.gov.uk/cyberessentials/overview",
+    )
+    add(
+        "UK Cyber Essentials",
+        "Must reject common, sequential, and keyboard-walk passwords",
+        not findings["commonPassword"] and not findings["keyboardWalk"] and not findings["sequence"],
+        (
+            "Cleared common blocklist, sequence, and keyboard-walk checks."
+            if (not findings["commonPassword"] and not findings["keyboardWalk"] and not findings["sequence"])
+            else "Matched a common password, sequence, or keyboard walk."
+        ),
+        "https://www.ncsc.gov.uk/cyberessentials/overview",
+    )
+
+    # 10. CIS Controls v8.1 (Control 5.2)
+    add(
+        "CIS Controls v8.1",
+        "At least 14 characters for standalone accounts (Control 5.2)",
+        length >= 14,
+        f"This password is {length} characters. CIS Control 5.2 mandates 14+ chars without MFA (8+ with MFA).",
+        "https://www.cisecurity.org/controls/v8",
+    )
+    add(
+        "CIS Controls v8.1",
+        "Unique and free from common, keyboard-walk, or policy-mask patterns",
+        not findings["commonPassword"] and not findings["corporateMask"] and not findings["keyboardWalk"],
+        (
+            "Cleared common, walk, and mask checks."
+            if (not findings["commonPassword"] and not findings["corporateMask"] and not findings["keyboardWalk"])
+            else "Contains a common password, keyboard walk, or predictable mask."
+        ),
+        "https://www.cisecurity.org/controls/v8",
+    )
+
+    # 11. EU/UK GDPR (Art. 32) & NIS2 (Art. 21)
+    add(
+        "EU/UK GDPR & NIS2",
+        "State-of-the-art strength (12+ characters and 60+ bits effective entropy)",
+        length >= 12 and entropy_bits >= 60,
+        f"Length {length} with {entropy_bits} bits effective entropy (target: 12+ chars and 60+ bits).",
+        "https://eur-lex.europa.eu/eli/dir/2022/2555/oj",
+    )
+    add(
+        "EU/UK GDPR & NIS2",
+        "Free from compromised, seasonal, or corporate-mask credential patterns",
+        not findings["commonPassword"] and not findings["corporateMask"] and not findings["seasonYear"],
+        (
+            "Cleared local compromise, seasonal, and corporate-mask checks."
+            if (not findings["commonPassword"] and not findings["corporateMask"] and not findings["seasonYear"])
+            else "Contains a compromised, seasonal, or predictable corporate-mask pattern."
+        ),
+        "https://eur-lex.europa.eu/eli/dir/2022/2555/oj",
+    )
+
+    # 12. BSI IT-Grundschutz & ANSSI
+    add(
+        "BSI & ANSSI",
+        "High cryptographic entropy (12+ characters and 64+ bits effective entropy)",
+        length >= 12 and entropy_bits >= 64,
+        f"Length {length} with {entropy_bits} bits effective entropy (ANSSI/BSI recommend >= 64 bits for online/standard accounts).",
+        "https://www.bsi.bund.de/EN/Themen/Verbraucherinnen-und-Verbraucher/Informationen-und-Empfehlungen/Cyber-Sicherheitsempfehlungen/Accountschutz/Sichere-Passwoerter-erstellen/sichere-passwoerter-erstellen_node.html",
+    )
+    add(
+        "BSI & ANSSI",
+        "At least 3 character classes (or 16+ char passphrase) without dictionary/walk weaknesses",
+        (classes >= 3 or length >= 16) and not findings["commonPassword"] and not findings["keyboardWalk"],
+        (
+            f"{classes} character classes across {length} characters with no dictionary or walk weaknesses."
+            if ((classes >= 3 or length >= 16) and not findings["commonPassword"] and not findings["keyboardWalk"])
+            else "Needs 3+ character classes (or a 16+ char passphrase) and no common dictionary or keyboard-walk patterns."
+        ),
+        "https://cyber.gouv.fr/en/publications/recommendations-concerning-multifactor-authentication-and-passwords",
     )
     return checks
 
@@ -454,7 +623,7 @@ def _verdict(counts, findings, entropy_bits, compliance):
     return "Strong Password", True
 
 
-def analyze_password(password, salt="", pepper="", guidelines=None):
+def analyze_password(password, salt="", pepper="", guidelines=None, include_storage_hashes=True):
     password = _clip(password, MAX_PASSWORD_LENGTH)
     salt = _clip(salt, MAX_SALT_LENGTH)
     pepper = _clip(pepper, MAX_PEPPER_LENGTH)
@@ -467,7 +636,7 @@ def analyze_password(password, salt="", pepper="", guidelines=None):
     findings, check_groups = evaluate_all_patterns(password)
     entropy_bits = _effective_entropy_bits(password, findings, check_groups)
     hashes = compute_fast_hashes(password)
-    compliance = _compliance(password, counts, findings, rules)
+    compliance = _compliance(password, counts, findings, rules, entropy_bits=entropy_bits)
     strength, strong = _verdict(counts, findings, entropy_bits, compliance)
     recommendations = _recommendations(password, counts, findings, check_groups, compliance)
 
@@ -491,7 +660,7 @@ def analyze_password(password, salt="", pepper="", guidelines=None):
         "hashes": hash_rows(hashes),
         "hashMap": hashes,
         "saltPepperHashes": _salt_pepper_hashes(password, salt, pepper),
-        "storageHashes": _storage_hashes(password, salt, pepper, rules),
+        "storageHashes": _storage_hashes(password, salt, pepper, rules) if include_storage_hashes else None,
         "crackTimes": _crack_times(entropy_bits),
         "compliance": compliance,
         "recommendations": recommendations,
@@ -520,7 +689,7 @@ def iter_analyze_password(password, salt="", pepper="", guidelines=None):
     findings, check_groups = evaluate_all_patterns(password)
     entropy_bits = _effective_entropy_bits(password, findings, check_groups)
     hashes = compute_fast_hashes(password)
-    compliance = _compliance(password, counts, findings, rules)
+    compliance = _compliance(password, counts, findings, rules, entropy_bits=entropy_bits)
     strength, strong = _verdict(counts, findings, entropy_bits, compliance)
     recommendations = _recommendations(password, counts, findings, check_groups, compliance)
     guideline_payload = {

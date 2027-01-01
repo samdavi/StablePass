@@ -8,7 +8,8 @@ import { BootstrapProvider } from "@/lib/bootstrap"
 import { AboutPage } from "@/pages/about-page"
 import { AnalyzePage } from "@/pages/analyze-page"
 import { CheckPage } from "@/pages/check-page"
-import { ContactPage } from "@/pages/contact-page"
+import { CompliancePage } from "@/pages/compliance-page"
+import { DevPage } from "@/pages/dev-page"
 import { GeneratePage } from "@/pages/generate-page"
 import { HomePage } from "@/pages/home-page"
 import { NewsPage } from "@/pages/news-page"
@@ -46,6 +47,7 @@ const router = createBrowserRouter([
       { path: "/check", element: <CheckPage /> },
       { path: "/analyse", element: <AnalyzePage /> },
       { path: "/analyze", element: <AnalyzeRedirect /> },
+      { path: "/compliance", element: <CompliancePage /> },
       { path: "/understand", element: <UnderstandPage /> },
       {
         path: "/quiz",
@@ -63,8 +65,9 @@ const router = createBrowserRouter([
       },
       { path: "/play", element: <Navigate to="/quiz" replace /> },
       { path: "/news", element: <NewsPage /> },
+      { path: "/dev", element: <DevPage /> },
       { path: "/about", element: <AboutPage /> },
-      { path: "/contact", element: <ContactPage /> },
+      { path: "/contact", element: <Navigate to="/about#contact" replace /> },
       { path: "*", element: <NotFoundPage /> },
     ],
   },

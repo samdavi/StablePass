@@ -1,0 +1,22 @@
+{
+  "name": "StablePass",
+  "short_name": "StablePass",
+  "description": "Rainbow-table-safe password generator, leaked-password checker, 48-check strength analyser, compliance reference, and interactive password security quiz.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#f8fafc",
+  "theme_color": "#0f766e",
+  "icons": [
+    {
+      "src": "/stablepass-logo.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "/favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml"
+    }
+  ]
+}

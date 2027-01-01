@@ -553,7 +553,7 @@ def _host_level_skip(site, result):
     return None
 
 
-def iter_lookups(hashes, selected_hash_ids, stop_on_match=False, selected_site_ids=None, site_health=None):
+def iter_lookups(hashes, selected_hash_ids, stop_on_match=False, selected_site_ids=None, site_health=None, max_seconds=None):
     checks_by_key = {}
     plan = planned_checks(selected_hash_ids, selected_site_ids)
     total = len(plan)
@@ -646,10 +646,16 @@ def iter_lookups(hashes, selected_hash_ids, stop_on_match=False, selected_site_i
     start_available()
     finished_groups = 0
     cancelled = False
+    deadline = (time.monotonic() + float(max_seconds)) if max_seconds else None
+    timed_out = False
     while finished_groups < len(groups):
         if lookup_cancelled():
             cancelled = True
             raise LookupCancelled()
+        if deadline is not None and time.monotonic() >= deadline:
+            timed_out = True
+            stop_starting.set()
+            break
         try:
             item = events.get(timeout=0.1)
         except queue.Empty:
@@ -695,6 +701,8 @@ def iter_lookups(hashes, selected_hash_ids, stop_on_match=False, selected_site_i
         key = (site["id"], hash_id)
         if key in checks_by_key:
             checks.append(checks_by_key[key])
+        elif timed_out:
+            checks.append(_skipped(site, hash_id, "timed out"))
         elif stop_on_match:
             checks.append(_skipped(site, hash_id, "stopped after first match"))
         else:
@@ -702,7 +710,7 @@ def iter_lookups(hashes, selected_hash_ids, stop_on_match=False, selected_site_i
     yield {"event": "lookup_complete", "lookup": summarize_checks(checks)}
 
 
-def lookup_hashes(hashes, selected_hash_ids, stop_on_match=False, selected_site_ids=None, site_health=None):
+def lookup_hashes(hashes, selected_hash_ids, stop_on_match=False, selected_site_ids=None, site_health=None, max_seconds=None):
     summary = None
     for event in iter_lookups(
         hashes,
@@ -710,6 +718,7 @@ def lookup_hashes(hashes, selected_hash_ids, stop_on_match=False, selected_site_
         stop_on_match=stop_on_match,
         selected_site_ids=selected_site_ids,
         site_health=site_health,
+        max_seconds=max_seconds,
     ):
         if event["event"] == "lookup_complete":
             summary = event["lookup"]

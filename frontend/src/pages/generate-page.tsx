@@ -1,8 +1,24 @@
 import { useEffect, useRef, useState } from "react"
-import { Link, useLocation, useNavigate } from "react-router-dom"
-import { ChevronDownIcon, ChevronUpIcon, ClockIcon, EyeIcon, EyeOffIcon, Loader2Icon, ShieldAlertIcon, ShieldCheckIcon, SparklesIcon, SquareIcon } from "lucide-react"
+import { Link, useLocation, useNavigate, useSearchParams } from "react-router-dom"
+import {
+  ChevronDownIcon,
+  ChevronUpIcon,
+  ClipboardPasteIcon,
+  ClockIcon,
+  CopyIcon,
+  EyeIcon,
+  EyeOffIcon,
+  FileCode2Icon,
+  Link2Icon,
+  Loader2Icon,
+  ShieldAlertIcon,
+  ShieldCheckIcon,
+  SparklesIcon,
+  SquareIcon,
+} from "lucide-react"
 import { toast } from "sonner"
 
+import { ComplianceBodyLogo, ComplianceRegionIcon } from "@/components/compliance-logos"
 import { GuardedAction } from "@/components/guarded-action"
 import { HowThisWorks } from "@/components/how-this-works"
 import { LookupSettings } from "@/components/lookup-settings"
@@ -17,6 +33,14 @@ import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Checkbox } from "@/components/ui/checkbox"
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog"
 import { Label } from "@/components/ui/label"
 import { Progress } from "@/components/ui/progress"
 import { Slider } from "@/components/ui/slider"
@@ -33,6 +57,18 @@ import {
 import { useBootstrap } from "@/lib/bootstrap"
 import { formatAnalyzeReport } from "@/lib/analyze-report"
 import { buildStyledReportHtml, downloadTextFile, labeledFilename, printHtml } from "@/lib/export-result"
+import {
+  buildShareableGenerateUrl,
+  parseGenerateConfigFromParams,
+  parseGenerateConfigFromYaml,
+  serializeGenerateConfigToYaml,
+  type ComplianceTargetId,
+  type GenerateConfig,
+  type PartialGenerateConfig,
+  type PasswordMode,
+  type PresetId,
+  type WordSeparator,
+} from "@/lib/generate-config"
 import { useLookupSession } from "@/lib/lookup-session"
 import { readStoredLookupSites, storeLookupSites } from "@/lib/lookup-sites"
 import { formatLookupSourceList, publicLookupSourceNames } from "@/lib/lookup-sources"
@@ -52,9 +88,6 @@ const characterOptions: { id: CharacterPreference; label: string; example: strin
   { id: "Symbols", label: "Symbols", example: "!@#" },
   { id: "Numbers", label: "Numbers", example: "123" },
 ]
-
-type PasswordMode = "random" | "memorable" | "pronounceable"
-type WordSeparator = "-" | "." | "_" | "/" | " " | "random"
 
 const PASSWORD_MODES: { id: PasswordMode; title: string; subtitle: string; example: string }[] = [
   {
@@ -86,19 +119,41 @@ const SEPARATOR_OPTIONS: { id: WordSeparator; label: string }[] = [
   { id: "random", label: "Random symbol" },
 ]
 
-type ComplianceTargetId = "nist" | "owasp" | "cisa" | "ncsc" | "patterns" | "guessing" | "overview"
+const ALL_COMPLIANCE_TARGETS: ComplianceTargetId[] = [
+  "nist",
+  "owasp",
+  "cisa",
+  "ncsc",
+  "pcidss",
+  "iso27001",
+  "soc2",
+  "hipaa",
+  "cyberessentials",
+  "cis",
+  "gdpr_nis2",
+  "bsi_anssi",
+  "patterns",
+  "guessing",
+  "overview",
+]
 
 const COMPLIANCE_TARGETS: { id: ComplianceTargetId; label: string; detail: string; minLength?: number }[] = [
   { id: "nist", label: "NIST SP 800-63B-4", detail: "15+ chars single-factor, no common/compromised patterns", minLength: 15 },
   { id: "owasp", label: "OWASP Auth & ASVS 5.0", detail: "15+ chars recommended length", minLength: 15 },
   { id: "cisa", label: "CISA", detail: "16+ chars, random, unique, no walks or masks", minLength: 16 },
-  { id: "ncsc", label: "NCSC", detail: "16+ chars or multi-word passphrase", minLength: 16 },
-  { id: "patterns", label: "Pattern & weakness checks", detail: "Pass all 7 local pattern pillars (masks, walks, mutations, categories, stats)" },
+  { id: "ncsc", label: "UK NCSC", detail: "16+ chars or multi-word passphrase", minLength: 16 },
+  { id: "pcidss", label: "PCI DSS v4.0.1", detail: "12+ chars with both letters and numbers (Req. 8.3.6)", minLength: 12 },
+  { id: "iso27001", label: "ISO/IEC 27001:2022", detail: "12+ chars, no dictionary, default, walk, or mask patterns", minLength: 12 },
+  { id: "soc2", label: "SOC 2 (CC6.1 / CC6.2)", detail: "12+ chars with 3+ character types and no breach patterns", minLength: 12 },
+  { id: "hipaa", label: "HIPAA Security Rule", detail: "12+ chars, no dates, seasonal rotations, or common words", minLength: 12 },
+  { id: "cyberessentials", label: "UK Cyber Essentials", detail: "12+ chars, blocks common lists, walks & sequences", minLength: 12 },
+  { id: "cis", label: "CIS Controls v8.1", detail: "14+ chars standalone, unique, no walks or masks", minLength: 14 },
+  { id: "gdpr_nis2", label: "EU/UK GDPR & NIS2", detail: "12+ chars with 60+ bits effective entropy & no masks", minLength: 12 },
+  { id: "bsi_anssi", label: "BSI & ANSSI", detail: "12+ chars with 64+ bits entropy & 3+ classes (or 16+ passphrase)", minLength: 12 },
+  { id: "patterns", label: "Pattern & weakness checks", detail: "Pass all 7 local pattern pillars (48 checks: masks, walks, mutations, stats)" },
   { id: "guessing", label: "Guessing time resilience", detail: "Years or centuries across online & offline attack models", minLength: 15 },
   { id: "overview", label: "Overview strength metrics", detail: "15+ chars, 60+ bits effective entropy, 3+ character classes", minLength: 15 },
 ]
-
-type PresetId = "maximum" | "balanced" | "baseline" | "custom"
 
 const PASSPHRASE_WORD_POOL = 859
 const PRONOUNCEABLE_BITS_PER_CHUNK = 15.5
@@ -162,6 +217,123 @@ function estimateSettingsCrackTimes(opts: {
   }
 }
 
+function getGenerationConflicts(opts: {
+  mode: PasswordMode
+  length: number
+  preferences: CharacterPreference[]
+  minimums: Record<CharacterPreference, number>
+  excludeAmbiguous: boolean
+  wordCount: number
+  wordSeparator: WordSeparator
+  capitalizeWords: boolean
+  includeNumber: boolean
+  targets: ComplianceTargetId[]
+}): string[] {
+  const conflicts: string[] = []
+  const targetSet = new Set(opts.targets)
+
+  if (opts.mode === "random") {
+    const totalMin = opts.preferences.reduce((sum, pref) => sum + Math.max(0, opts.minimums[pref] || 0), 0)
+    if (totalMin > opts.length) {
+      conflicts.push(`Minimum character counts add up to ${totalMin}, which exceeds length ${opts.length}.`)
+    }
+
+    let pool = 0
+    if (opts.preferences.includes("Lowercase")) pool += opts.excludeAmbiguous ? 24 : 26
+    if (opts.preferences.includes("Uppercase")) pool += opts.excludeAmbiguous ? 24 : 26
+    if (opts.preferences.includes("Numbers")) pool += opts.excludeAmbiguous ? 8 : 10
+    if (opts.preferences.includes("Symbols")) pool += opts.excludeAmbiguous ? 14 : 32
+    const maxBits = pool > 0 ? opts.length * Math.log2(pool) : 0
+
+    const hasAlpha = opts.preferences.includes("Lowercase") || opts.preferences.includes("Uppercase")
+    const hasNumbers = opts.preferences.includes("Numbers")
+
+    if ((targetSet.has("nist") || targetSet.has("owasp")) && opts.length < 15) {
+      conflicts.push(`NIST / OWASP require at least 15 characters (currently ${opts.length}).`)
+    }
+    if ((targetSet.has("cisa") || targetSet.has("ncsc")) && opts.length < 16) {
+      conflicts.push(`CISA / NCSC require at least 16 characters (currently ${opts.length}).`)
+    }
+    if (targetSet.has("cis") && opts.length < 14) {
+      conflicts.push(`CIS Controls v8.1 requires at least 14 characters (currently ${opts.length}).`)
+    }
+    const twelveMinStandards = (
+      [
+        ["pcidss", "PCI DSS v4.0.1"],
+        ["iso27001", "ISO/IEC 27001"],
+        ["soc2", "SOC 2"],
+        ["hipaa", "HIPAA"],
+        ["cyberessentials", "UK Cyber Essentials"],
+        ["gdpr_nis2", "GDPR / NIS2"],
+        ["bsi_anssi", "BSI / ANSSI"],
+      ] as [ComplianceTargetId, string][]
+    )
+      .filter(([id]) => targetSet.has(id))
+      .map(([, label]) => label)
+    if (twelveMinStandards.length > 0 && opts.length < 12) {
+      conflicts.push(`${twelveMinStandards.join(", ")} require at least 12 characters (currently ${opts.length}).`)
+    }
+    if (targetSet.has("pcidss") && !(hasAlpha && hasNumbers)) {
+      conflicts.push("PCI DSS v4.0.1 requires both alphabetic (Lowercase or Uppercase) and Numbers enabled.")
+    }
+    if (targetSet.has("soc2") && opts.preferences.length < 3) {
+      conflicts.push(`SOC 2 requires at least 3 character types (currently ${opts.preferences.length}).`)
+    }
+    if (targetSet.has("gdpr_nis2") && maxBits < 60) {
+      conflicts.push(`GDPR / NIS2 requires 60+ bits of entropy, but these settings max out at ~${Math.round(maxBits)} bits.`)
+    }
+    if (targetSet.has("bsi_anssi")) {
+      if (opts.preferences.length < 3 && opts.length < 16) {
+        conflicts.push("BSI / ANSSI requires at least 3 character types (or a 16+ character passphrase).")
+      }
+      if (maxBits < 64) {
+        conflicts.push(`BSI / ANSSI requires 64+ bits of entropy, but these settings max out at ~${Math.round(maxBits)} bits.`)
+      }
+    }
+    if (targetSet.has("overview")) {
+      if (opts.length < 15) {
+        conflicts.push(`Overview requires at least 15 characters (currently ${opts.length}).`)
+      }
+      if (opts.preferences.length < 3) {
+        conflicts.push(
+          `Overview requires at least 3 character types (currently ${opts.preferences.length}: ${opts.preferences.join(", ") || "none"}).`
+        )
+      }
+      if (maxBits < 60) {
+        conflicts.push(`Overview requires 60+ bits of entropy, but these settings max out at ~${Math.round(maxBits)} bits.`)
+      }
+    }
+    if (targetSet.has("guessing") && maxBits < 59.2) {
+      conflicts.push(
+        `Guessing time target requires ~60+ bits for years/centuries resistance, but these settings max out at ~${Math.round(maxBits)} bits.`
+      )
+    }
+  } else {
+    const hasLower = opts.preferences.includes("Lowercase")
+    const hasUpper = opts.preferences.includes("Uppercase")
+    const hasNumbers = opts.preferences.includes("Numbers")
+    const hasSymbols = opts.preferences.includes("Symbols") && opts.wordSeparator !== " "
+    if (!hasLower && !hasUpper) {
+      conflicts.push("Memorable and Pronounceable styles require Lowercase or Uppercase letters enabled.")
+    }
+    const classes = (hasLower ? 1 : 0) + (hasUpper ? 1 : 0) + (hasNumbers ? 1 : 0) + (hasSymbols ? 1 : 0)
+    if (targetSet.has("pcidss") && !hasNumbers) {
+      conflicts.push("PCI DSS v4.0.1 requires Numbers enabled alongside letters.")
+    }
+    if (targetSet.has("soc2") && classes < 3) {
+      conflicts.push("SOC 2 requires at least 3 character classes — enable at least 3 of Lowercase, Uppercase, Numbers, and Symbols.")
+    }
+    if (targetSet.has("overview") && classes < 3) {
+      conflicts.push("Overview requires at least 3 character classes — enable at least 3 of Lowercase, Uppercase, Numbers, and Symbols.")
+    }
+    if (opts.wordCount <= 3 && opts.length < 16 && !hasNumbers && (targetSet.has("cisa") || targetSet.has("ncsc"))) {
+      conflicts.push("Use at least 4 words/syllables or set minimum length to 16+ to reliably clear CISA / NCSC targets.")
+    }
+  }
+
+  return conflicts
+}
+
 const PRESET_ESTIMATES: Partial<Record<PresetId, ReturnType<typeof estimateSettingsCrackTimes>>> = {
   maximum: estimateSettingsCrackTimes({
     mode: "random",
@@ -190,21 +362,129 @@ const PRESET_ESTIMATES: Partial<Record<PresetId, ReturnType<typeof estimateSetti
     wordSeparator: "-",
     includeNumber: true,
   }),
+  nist: estimateSettingsCrackTimes({
+    mode: "random",
+    length: 15,
+    preferences: ["Lowercase", "Uppercase", "Symbols", "Numbers"],
+    excludeAmbiguous: false,
+    wordCount: 4,
+    wordSeparator: "-",
+    includeNumber: true,
+  }),
+  owasp: estimateSettingsCrackTimes({
+    mode: "random",
+    length: 15,
+    preferences: ["Lowercase", "Uppercase", "Symbols", "Numbers"],
+    excludeAmbiguous: false,
+    wordCount: 4,
+    wordSeparator: "-",
+    includeNumber: true,
+  }),
+  cisa: estimateSettingsCrackTimes({
+    mode: "random",
+    length: 16,
+    preferences: ["Lowercase", "Uppercase", "Symbols", "Numbers"],
+    excludeAmbiguous: false,
+    wordCount: 4,
+    wordSeparator: "-",
+    includeNumber: true,
+  }),
+  ncsc: estimateSettingsCrackTimes({
+    mode: "memorable",
+    length: 16,
+    preferences: ["Lowercase", "Uppercase", "Symbols", "Numbers"],
+    excludeAmbiguous: false,
+    wordCount: 4,
+    wordSeparator: "-",
+    includeNumber: true,
+  }),
+  pcidss: estimateSettingsCrackTimes({
+    mode: "random",
+    length: 12,
+    preferences: ["Lowercase", "Uppercase", "Symbols", "Numbers"],
+    excludeAmbiguous: false,
+    wordCount: 4,
+    wordSeparator: "-",
+    includeNumber: true,
+  }),
+  iso27001: estimateSettingsCrackTimes({
+    mode: "random",
+    length: 14,
+    preferences: ["Lowercase", "Uppercase", "Symbols", "Numbers"],
+    excludeAmbiguous: false,
+    wordCount: 4,
+    wordSeparator: "-",
+    includeNumber: true,
+  }),
+  soc2: estimateSettingsCrackTimes({
+    mode: "random",
+    length: 14,
+    preferences: ["Lowercase", "Uppercase", "Symbols", "Numbers"],
+    excludeAmbiguous: false,
+    wordCount: 4,
+    wordSeparator: "-",
+    includeNumber: true,
+  }),
+  hipaa: estimateSettingsCrackTimes({
+    mode: "random",
+    length: 14,
+    preferences: ["Lowercase", "Uppercase", "Symbols", "Numbers"],
+    excludeAmbiguous: false,
+    wordCount: 4,
+    wordSeparator: "-",
+    includeNumber: true,
+  }),
+  cyberessentials: estimateSettingsCrackTimes({
+    mode: "memorable",
+    length: 15,
+    preferences: ["Lowercase", "Uppercase", "Symbols", "Numbers"],
+    excludeAmbiguous: false,
+    wordCount: 3,
+    wordSeparator: "-",
+    includeNumber: true,
+  }),
+  cis: estimateSettingsCrackTimes({
+    mode: "random",
+    length: 14,
+    preferences: ["Lowercase", "Uppercase", "Symbols", "Numbers"],
+    excludeAmbiguous: false,
+    wordCount: 4,
+    wordSeparator: "-",
+    includeNumber: true,
+  }),
+  gdpr_nis2: estimateSettingsCrackTimes({
+    mode: "random",
+    length: 15,
+    preferences: ["Lowercase", "Uppercase", "Symbols", "Numbers"],
+    excludeAmbiguous: false,
+    wordCount: 4,
+    wordSeparator: "-",
+    includeNumber: true,
+  }),
+  bsi_anssi: estimateSettingsCrackTimes({
+    mode: "random",
+    length: 16,
+    preferences: ["Lowercase", "Uppercase", "Symbols", "Numbers"],
+    excludeAmbiguous: false,
+    wordCount: 4,
+    wordSeparator: "-",
+    includeNumber: true,
+  }),
 }
 
-const PRESETS: { id: PresetId; title: string; badge: string; subtitle: string; example: string }[] = [
+const GENERAL_PRESETS: { id: PresetId; title: string; badge: string; subtitle: string; example: string }[] = [
   {
     id: "maximum",
     title: "Maximum Compliance",
-    badge: "All 7/7 targets",
-    subtitle: "20-char Super Secure random password — aces NIST, OWASP, CISA, NCSC, Patterns, Guessing time & Overview.",
+    badge: "All 12 standards",
+    subtitle: "20-char Super Secure random password — aces all 12 industry standards, 7 pattern pillars, Guessing time & Overview.",
     example: "Q&+6yeF_8:3@JEEU!k4m",
   },
   {
     id: "balanced",
     title: "Balanced & Memorable",
     badge: "Easy to type",
-    subtitle: "4-word random passphrase with dashes & number — compliant with NIST, OWASP, CISA, NCSC & Patterns.",
+    subtitle: "4-word random passphrase with dashes & number — clears all 12 industry standards & local pattern checks.",
     example: "Velvet-48-Quartz-ember-canyon",
   },
   {
@@ -223,11 +503,99 @@ const PRESETS: { id: PresetId; title: string; badge: string; subtitle: string; e
   },
 ]
 
+const COMPLIANCE_PRESETS: { id: PresetId; title: string; badge: string; subtitle: string; example: string }[] = [
+  {
+    id: "nist",
+    title: "NIST SP 800-63B-4",
+    badge: "NIST only",
+    subtitle: "15-char random password tailored specifically for US NIST single-factor & breach guidance.",
+    example: "t9@Lm4#Vq8$Rp2x",
+  },
+  {
+    id: "owasp",
+    title: "OWASP",
+    badge: "OWASP only",
+    subtitle: "15-char random password tailored for OWASP Authentication Cheat Sheet & ASVS 5.0.",
+    example: "W3!nK7_zB5+Hc8m",
+  },
+  {
+    id: "cisa",
+    title: "CISA",
+    badge: "CISA only",
+    subtitle: "16-char random password tailored for CISA length, randomness & uniqueness guidance.",
+    example: "P6#rT2!yM9$dL4vQ",
+  },
+  {
+    id: "ncsc",
+    title: "UK NCSC",
+    badge: "16+ / 3 words",
+    subtitle: "4-word random passphrase aligned with UK NCSC multi-word & 16+ character guidance.",
+    example: "harbor-74-Maple-cedar-Quill",
+  },
+  {
+    id: "pcidss",
+    title: "PCI DSS v4.0.1",
+    badge: "12+ alnum",
+    subtitle: "12-char alphanumeric & symbol password built for Payment Card Industry Req. 8.3.6.",
+    example: "m8@Kq4#Vr9!z",
+  },
+  {
+    id: "iso27001",
+    title: "ISO/IEC 27001",
+    badge: "Control 5.17",
+    subtitle: "14-char strong random password meeting ISO 27001:2022 & ISO 27002 authentication controls.",
+    example: "v5$Tn2#Rp8!wL4",
+  },
+  {
+    id: "soc2",
+    title: "SOC 2",
+    badge: "CC6.1 / CC6.2",
+    subtitle: "14-char 4-class random password aligned with AICPA SOC 2 audit baselines.",
+    example: "H7!pW3@kN9$xQ2",
+  },
+  {
+    id: "hipaa",
+    title: "HIPAA",
+    badge: "Healthcare",
+    subtitle: "14-char random password meeting HIPAA Security Rule & NIST SP 800-66 safeguards.",
+    example: "d4#Xm9!vC2$bR7",
+  },
+  {
+    id: "cyberessentials",
+    title: "Cyber Essentials",
+    badge: "UK NCSC CE",
+    subtitle: "3-word 15+ char passphrase clearing UK Cyber Essentials & Plus blocklist rules.",
+    example: "cedar-52-Lantern-fjord",
+  },
+  {
+    id: "cis",
+    title: "CIS Controls v8.1",
+    badge: "14+ chars",
+    subtitle: "14-char random unique password tailored for CIS Control 5.2 standalone accounts.",
+    example: "K9$fP3!mT6#rV2",
+  },
+  {
+    id: "gdpr_nis2",
+    title: "GDPR & NIS2",
+    badge: "EU / UK",
+    subtitle: "15-char high-entropy (60+ bit) password aligned with GDPR Art. 32 & NIS2 Art. 21.",
+    example: "R4!nM8#wK2$pV6x",
+  },
+  {
+    id: "bsi_anssi",
+    title: "BSI & ANSSI",
+    badge: "64+ bits",
+    subtitle: "16-char high-entropy password meeting German BSI & French ANSSI 64+ bit benchmarks.",
+    example: "B7@qL3$hN9!tW5vK",
+  },
+]
+
 type SectionKey = "style" | "length" | "characters" | "compliance" | "lookup"
 
 export function GeneratePage() {
   const location = useLocation()
   const navigate = useNavigate()
+  const [searchParams, setSearchParams] = useSearchParams()
   const { hashTypes, lookupSites, maxGenerationAttempts, ready } = useBootstrap()
   const { startLookup, stopLookup, clearLookup } = useLookupSession()
   const attemptLimit = maxGenerationAttempts || 10
@@ -248,15 +616,7 @@ export function GeneratePage() {
   const [wordSeparator, setWordSeparator] = useState<WordSeparator>("-")
   const [capitalizeWords, setCapitalizeWords] = useState(true)
   const [includeNumber, setIncludeNumber] = useState(true)
-  const [selectedTargets, setSelectedTargets] = useState<ComplianceTargetId[]>([
-    "nist",
-    "owasp",
-    "cisa",
-    "ncsc",
-    "patterns",
-    "guessing",
-    "overview",
-  ])
+  const [selectedTargets, setSelectedTargets] = useState<ComplianceTargetId[]>([...ALL_COMPLIANCE_TARGETS])
   const [openSections, setOpenSections] = useState<Record<SectionKey, boolean>>({
     style: false,
     length: false,
@@ -291,24 +651,263 @@ export function GeneratePage() {
   const [exportFormat, setExportFormat] = useState<ExportFormat>("pdf")
   const [label, setLabel] = useState("")
   const [includeReport, setIncludeReport] = useState(true)
+  const [yamlOpen, setYamlOpen] = useState(false)
+  const [yamlDraft, setYamlDraft] = useState("")
+  const [yamlError, setYamlError] = useState("")
 
   const previewPassword = result?.password || previewPasswordFromSettings(length, preferences)
   const previewStrength = passwordMode === "random" ? (preferences.length ? passwordStrength(previewPassword) : "NA") : "Strong Password"
-  const missingTypes = passwordMode === "random" && preferences.length === 0
+  const missingTypes = preferences.length === 0
   const missingHashTypes = hashScope === "specific" && selectedHashTypes.length === 0
   const missingLookupSites = selectedLookupSites.length === 0
-  const generateBlocked = missingTypes || missingHashTypes || missingLookupSites
+  const settingConflicts = getGenerationConflicts({
+    mode: passwordMode,
+    length,
+    preferences,
+    minimums,
+    excludeAmbiguous,
+    wordCount,
+    wordSeparator,
+    capitalizeWords,
+    includeNumber,
+    targets: selectedTargets,
+  })
+  const generateBlocked = missingTypes || missingHashTypes || missingLookupSites || settingConflicts.length > 0
   const generatedStrength = result?.password ? passwordStrength(result.password) : ""
   const compliesWithBestPractices = generatedStrength === "Strong Password"
 
+  function autoFixSettingsForTargets() {
+    setActivePreset("custom")
+    const targetSet = new Set(selectedTargets)
+    if (passwordMode === "random") {
+      let nextPrefs = [...preferences]
+      if ((targetSet.has("overview") || targetSet.has("soc2") || targetSet.has("bsi_anssi")) && nextPrefs.length < 3) {
+        nextPrefs = ["Lowercase", "Uppercase", "Symbols", "Numbers"]
+      } else if (targetSet.has("pcidss") && !((nextPrefs.includes("Lowercase") || nextPrefs.includes("Uppercase")) && nextPrefs.includes("Numbers"))) {
+        if (!nextPrefs.includes("Lowercase") && !nextPrefs.includes("Uppercase")) nextPrefs.push("Lowercase")
+        if (!nextPrefs.includes("Numbers")) nextPrefs.push("Numbers")
+      } else if (nextPrefs.length === 0) {
+        nextPrefs = ["Lowercase", "Uppercase", "Symbols", "Numbers"]
+      }
+      let minLen = length
+      if (
+        targetSet.has("pcidss") ||
+        targetSet.has("iso27001") ||
+        targetSet.has("soc2") ||
+        targetSet.has("hipaa") ||
+        targetSet.has("cyberessentials") ||
+        targetSet.has("gdpr_nis2") ||
+        targetSet.has("bsi_anssi")
+      ) {
+        minLen = Math.max(minLen, 12)
+      }
+      if (targetSet.has("cis")) {
+        minLen = Math.max(minLen, 14)
+      }
+      if (targetSet.has("nist") || targetSet.has("owasp") || targetSet.has("overview")) {
+        minLen = Math.max(minLen, 15)
+      }
+      if (targetSet.has("cisa") || targetSet.has("ncsc")) {
+        minLen = Math.max(minLen, 16)
+      }
+      let pool = 0
+      if (nextPrefs.includes("Lowercase")) pool += excludeAmbiguous ? 24 : 26
+      if (nextPrefs.includes("Uppercase")) pool += excludeAmbiguous ? 24 : 26
+      if (nextPrefs.includes("Numbers")) pool += excludeAmbiguous ? 8 : 10
+      if (nextPrefs.includes("Symbols")) pool += excludeAmbiguous ? 14 : 32
+      if ((targetSet.has("guessing") || targetSet.has("overview") || targetSet.has("gdpr_nis2")) && pool > 1) {
+        minLen = Math.max(minLen, Math.ceil(60 / Math.log2(pool)))
+      }
+      if (targetSet.has("bsi_anssi") && pool > 1) {
+        minLen = Math.max(minLen, Math.ceil(64 / Math.log2(pool)))
+      }
+      const totalMin = nextPrefs.reduce((sum, pref) => sum + Math.max(0, minimums[pref] || 0), 0)
+      if (totalMin > minLen) {
+        minLen = Math.min(128, totalMin)
+      }
+      setPreferences(nextPrefs)
+      setLength(Math.min(128, minLen))
+    } else {
+      let nextPrefs = [...preferences]
+      if (!nextPrefs.includes("Lowercase") && !nextPrefs.includes("Uppercase")) {
+        nextPrefs.push("Lowercase")
+      }
+      if (targetSet.has("pcidss") && !nextPrefs.includes("Numbers")) {
+        nextPrefs.push("Numbers")
+        setIncludeNumber(true)
+      }
+      if (targetSet.has("overview") || targetSet.has("soc2")) {
+        nextPrefs = ["Lowercase", "Uppercase", "Symbols", "Numbers"]
+        setCapitalizeWords(true)
+        setIncludeNumber(true)
+        if (wordSeparator === " ") setWordSeparator("-")
+      }
+      setPreferences(nextPrefs)
+      if (wordCount < 4 && (targetSet.has("cisa") || targetSet.has("ncsc"))) {
+        setWordCount(4)
+      }
+      if (length < 16 && (targetSet.has("cisa") || targetSet.has("ncsc"))) {
+        setLength(16)
+      }
+    }
+    setError("")
+    setShowInvalid(false)
+    toast.success("Settings updated to satisfy your selected compliance targets")
+  }
+
+  function currentConfig(): GenerateConfig {
+    return {
+      preset: activePreset,
+      mode: passwordMode,
+      length,
+      preferences,
+      minimums,
+      excludeAmbiguous,
+      wordCount,
+      wordSeparator,
+      capitalizeWords,
+      includeNumber,
+      targets: selectedTargets,
+      hashScope,
+      hashTypes: selectedHashTypes,
+      lookupMode,
+      lookupSites: selectedLookupSites,
+    }
+  }
+
+  function applyPartialConfig(cfg: PartialGenerateConfig) {
+    if (cfg.preset && cfg.preset !== "custom" && !cfg.hasCustomOverrides) {
+      applyPreset(cfg.preset)
+    } else if (cfg.preset === "custom" || cfg.hasCustomOverrides) {
+      if (cfg.preset && cfg.preset !== "custom") {
+        applyPreset(cfg.preset)
+      }
+      setActivePreset("custom")
+      setOpenSections((current) => ({ ...current, style: true }))
+      if (cfg.mode !== undefined) setPasswordMode(cfg.mode)
+      if (cfg.length !== undefined) setLength(cfg.length)
+      if (cfg.preferences !== undefined) setPreferences(cfg.preferences)
+      if (cfg.minimums !== undefined) {
+        setMinimums((current) => ({ ...current, ...cfg.minimums }))
+      }
+      if (cfg.excludeAmbiguous !== undefined) setExcludeAmbiguous(cfg.excludeAmbiguous)
+      if (cfg.wordCount !== undefined) setWordCount(cfg.wordCount)
+      if (cfg.wordSeparator !== undefined) setWordSeparator(cfg.wordSeparator)
+      if (cfg.capitalizeWords !== undefined) setCapitalizeWords(cfg.capitalizeWords)
+      if (cfg.includeNumber !== undefined) setIncludeNumber(cfg.includeNumber)
+      if (cfg.targets !== undefined) setSelectedTargets(cfg.targets)
+    }
+
+    if (cfg.hashScope !== undefined) {
+      setHashScope(cfg.hashScope)
+      if (cfg.hashScope === "specific" && (!cfg.hashTypes || cfg.hashTypes.length === 0) && selectedHashTypes.length === 0) {
+        setSelectedHashTypes(commonHashTypes)
+      }
+    }
+    if (cfg.hashTypes !== undefined) setSelectedHashTypes(cfg.hashTypes)
+    if (cfg.lookupMode !== undefined) setLookupMode(cfg.lookupMode)
+    if (cfg.lookupSites !== undefined && cfg.lookupSites.length > 0) {
+      setSelectedLookupSites(cfg.lookupSites)
+      storeLookupSites(cfg.lookupSites)
+    }
+    setShowInvalid(false)
+    setError("")
+  }
+
+  async function copyShareLink() {
+    const url = buildShareableGenerateUrl(currentConfig())
+    try {
+      await navigator.clipboard.writeText(url)
+      toast.success("Shareable settings link copied", {
+        description: "Anyone opening this link gets your exact password generation settings prefilled.",
+      })
+    } catch {
+      toast.error("Could not access clipboard")
+    }
+  }
+
+  async function copyYamlConfig() {
+    const yaml = serializeGenerateConfigToYaml(currentConfig())
+    try {
+      await navigator.clipboard.writeText(yaml)
+      toast.success("YAML config copied", {
+        description: "Paste it into notes, docs, or back into StablePass via Paste YAML.",
+      })
+    } catch {
+      toast.error("Could not access clipboard")
+    }
+  }
+
+  function openPasteYamlDialog() {
+    setYamlError("")
+    setYamlDraft("")
+    setYamlOpen(true)
+  }
+
+  async function pasteYamlFromClipboard() {
+    try {
+      const clip = await navigator.clipboard.readText()
+      setYamlDraft(clip)
+      setYamlError("")
+    } catch {
+      setYamlError("Could not read from clipboard — paste your YAML directly into the box below.")
+    }
+  }
+
+  function loadCurrentYamlIntoEditor() {
+    setYamlDraft(serializeGenerateConfigToYaml(currentConfig()))
+    setYamlError("")
+  }
+
+  function applyPastedYaml() {
+    const parsed = parseGenerateConfigFromYaml(
+      yamlDraft,
+      lookupSiteIds,
+      hashTypes.map((item) => item.id)
+    )
+    if (!parsed.ok) {
+      setYamlError(parsed.error)
+      return
+    }
+    applyPartialConfig(parsed.config)
+    setYamlOpen(false)
+    setYamlError("")
+    toast.success("YAML configuration applied", {
+      description: "Your password generation settings have been updated from YAML.",
+    })
+  }
+
   useEffect(() => {
+    const parsedFromUrl = parseGenerateConfigFromParams(
+      searchParams,
+      lookupSiteIds,
+      hashTypes.map((item) => item.id)
+    )
+    if (parsedFromUrl) {
+      applyPartialConfig(parsedFromUrl)
+      const isSimplePreset =
+        parsedFromUrl.preset &&
+        parsedFromUrl.preset !== "custom" &&
+        !parsedFromUrl.hasCustomOverrides &&
+        !parsedFromUrl.hashScope &&
+        !parsedFromUrl.lookupMode &&
+        !parsedFromUrl.lookupSites
+      if (isSimplePreset) {
+        const matched = [...GENERAL_PRESETS, ...COMPLIANCE_PRESETS].find((item) => item.id === parsedFromUrl.preset)
+        setSearchParams({}, { replace: true })
+        toast.success(`${matched?.title ?? parsedFromUrl.preset?.toUpperCase()} preset applied — ready to generate!`)
+      } else {
+        toast.success("Loaded shared password generation settings from URL")
+      }
+      return
+    }
     if (!(location.state as { generateStrong?: boolean } | null)?.generateStrong) {
       return
     }
     applyRecommended()
     navigate(".", { replace: true, state: {} })
     toast.success("Recommended settings applied. Generate a strong password when you are ready.")
-    // Apply recommended settings once when Analyze asks for a new strong password.
+    // Apply shared URL config, requested preset, or recommended settings once on entry.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
@@ -331,16 +930,109 @@ export function GeneratePage() {
       setPreferences(["Lowercase", "Uppercase", "Symbols", "Numbers"])
       setMinimums({ Lowercase: 2, Uppercase: 2, Symbols: 2, Numbers: 2 })
       setExcludeAmbiguous(false)
-      setSelectedTargets(["nist", "owasp", "cisa", "ncsc", "patterns", "guessing", "overview"])
+      setSelectedTargets([...ALL_COMPLIANCE_TARGETS])
       return
     }
     if (preset === "balanced") {
       setPasswordMode("memorable")
+      setLength(16)
       setWordCount(4)
       setWordSeparator("-")
       setCapitalizeWords(true)
       setIncludeNumber(true)
-      setSelectedTargets(["nist", "owasp", "cisa", "ncsc", "patterns", "guessing", "overview"])
+      setPreferences(["Lowercase", "Uppercase", "Symbols", "Numbers"])
+      setMinimums({ Lowercase: 1, Uppercase: 1, Symbols: 1, Numbers: 1 })
+      setExcludeAmbiguous(false)
+      setSelectedTargets([...ALL_COMPLIANCE_TARGETS])
+      return
+    }
+    if (preset === "nist") {
+      setPasswordMode("random")
+      setLength(15)
+      setPreferences(["Lowercase", "Uppercase", "Symbols", "Numbers"])
+      setMinimums({ Lowercase: 1, Uppercase: 1, Symbols: 1, Numbers: 1 })
+      setExcludeAmbiguous(false)
+      setSelectedTargets(["nist"])
+      return
+    }
+    if (preset === "owasp") {
+      setPasswordMode("random")
+      setLength(15)
+      setPreferences(["Lowercase", "Uppercase", "Symbols", "Numbers"])
+      setMinimums({ Lowercase: 1, Uppercase: 1, Symbols: 1, Numbers: 1 })
+      setExcludeAmbiguous(false)
+      setSelectedTargets(["owasp"])
+      return
+    }
+    if (preset === "cisa") {
+      setPasswordMode("random")
+      setLength(16)
+      setPreferences(["Lowercase", "Uppercase", "Symbols", "Numbers"])
+      setMinimums({ Lowercase: 1, Uppercase: 1, Symbols: 1, Numbers: 1 })
+      setExcludeAmbiguous(false)
+      setSelectedTargets(["cisa"])
+      return
+    }
+    if (preset === "ncsc") {
+      setPasswordMode("memorable")
+      setLength(16)
+      setWordCount(4)
+      setWordSeparator("-")
+      setCapitalizeWords(true)
+      setIncludeNumber(true)
+      setPreferences(["Lowercase", "Uppercase", "Symbols", "Numbers"])
+      setMinimums({ Lowercase: 1, Uppercase: 1, Symbols: 1, Numbers: 1 })
+      setExcludeAmbiguous(false)
+      setSelectedTargets(["ncsc"])
+      return
+    }
+    if (preset === "pcidss") {
+      setPasswordMode("random")
+      setLength(12)
+      setPreferences(["Lowercase", "Uppercase", "Symbols", "Numbers"])
+      setMinimums({ Lowercase: 1, Uppercase: 1, Symbols: 1, Numbers: 2 })
+      setExcludeAmbiguous(false)
+      setSelectedTargets(["pcidss"])
+      return
+    }
+    if (preset === "iso27001" || preset === "soc2" || preset === "hipaa" || preset === "cis") {
+      setPasswordMode("random")
+      setLength(14)
+      setPreferences(["Lowercase", "Uppercase", "Symbols", "Numbers"])
+      setMinimums({ Lowercase: 1, Uppercase: 1, Symbols: 1, Numbers: 1 })
+      setExcludeAmbiguous(false)
+      setSelectedTargets([preset])
+      return
+    }
+    if (preset === "cyberessentials") {
+      setPasswordMode("memorable")
+      setLength(15)
+      setWordCount(3)
+      setWordSeparator("-")
+      setCapitalizeWords(true)
+      setIncludeNumber(true)
+      setPreferences(["Lowercase", "Uppercase", "Symbols", "Numbers"])
+      setMinimums({ Lowercase: 1, Uppercase: 1, Symbols: 1, Numbers: 1 })
+      setExcludeAmbiguous(false)
+      setSelectedTargets(["cyberessentials"])
+      return
+    }
+    if (preset === "gdpr_nis2") {
+      setPasswordMode("random")
+      setLength(15)
+      setPreferences(["Lowercase", "Uppercase", "Symbols", "Numbers"])
+      setMinimums({ Lowercase: 1, Uppercase: 1, Symbols: 1, Numbers: 1 })
+      setExcludeAmbiguous(false)
+      setSelectedTargets(["gdpr_nis2"])
+      return
+    }
+    if (preset === "bsi_anssi") {
+      setPasswordMode("random")
+      setLength(16)
+      setPreferences(["Lowercase", "Uppercase", "Symbols", "Numbers"])
+      setMinimums({ Lowercase: 1, Uppercase: 1, Symbols: 1, Numbers: 1 })
+      setExcludeAmbiguous(false)
+      setSelectedTargets(["bsi_anssi"])
       return
     }
     // baseline: "Just Secure Enough"
@@ -377,6 +1069,11 @@ export function GeneratePage() {
 
   function toggleCharacterType(type: CharacterPreference, checked: boolean) {
     setActivePreset("custom")
+    if (type === "Uppercase") {
+      setCapitalizeWords(checked)
+    } else if (type === "Numbers") {
+      setIncludeNumber(checked)
+    }
     setPreferences((current) => {
       const next = checked
         ? current.includes(type) ? current : [...current, type]
@@ -398,8 +1095,15 @@ export function GeneratePage() {
 
   function markGenerateInvalid() {
     setShowInvalid(true)
-    if (!preferences.length) {
+    if (!preferences.length && passwordMode === "random") {
       showError("Choose at least one character type before generating a password.")
+      return
+    }
+    if (settingConflicts.length) {
+      showError(
+        `${settingConflicts.join(" ")} Adjust length/character types or untick conflicting targets.`,
+        "Settings conflict with selected targets"
+      )
       return
     }
     if (hashScope === "specific" && !selectedHashTypes.length) {
@@ -420,6 +1124,10 @@ export function GeneratePage() {
       markGenerateInvalid()
       return
     }
+    if (!override && settingConflicts.length) {
+      markGenerateInvalid()
+      return
+    }
     if (hashScope === "specific" && !selectedHashTypes.length) {
       markGenerateInvalid()
       return
@@ -429,7 +1137,7 @@ export function GeneratePage() {
       return
     }
 
-    const { controller, lookupId } = startLookup()
+    const { controller, lookupId } = await startLookup()
     runningRef.current = true
     setRunning(true)
     setShowInvalid(false)
@@ -443,18 +1151,17 @@ export function GeneratePage() {
 
     const formData = new FormData()
     formData.append("PasswordMode", passwordMode)
-    if (passwordMode === "random") {
-      nextPreferences.forEach((preference) => formData.append("Passwordpreferences[]", preference))
-      formData.append("PasswordLength", String(nextLength))
-      characterOptions.forEach((option) => {
-        formData.append("PasswordCharactersAmount[]", String(nextPreferences.includes(option.id) ? nextMinimums[option.id] : 0))
-      })
-      formData.append("ExcludeAmbiguous", excludeAmbiguous ? "true" : "false")
-    } else {
+    nextPreferences.forEach((preference) => formData.append("Passwordpreferences[]", preference))
+    formData.append("PasswordLength", String(nextLength))
+    characterOptions.forEach((option) => {
+      formData.append("PasswordCharactersAmount[]", String(nextPreferences.includes(option.id) ? nextMinimums[option.id] : 0))
+    })
+    formData.append("ExcludeAmbiguous", excludeAmbiguous ? "true" : "false")
+    if (passwordMode !== "random") {
       formData.append("WordCount", String(wordCount))
       formData.append("WordSeparator", wordSeparator)
-      formData.append("CapitalizeWords", capitalizeWords ? "true" : "false")
-      formData.append("IncludeNumber", includeNumber ? "true" : "false")
+      formData.append("CapitalizeWords", capitalizeWords && nextPreferences.includes("Uppercase") ? "true" : "false")
+      formData.append("IncludeNumber", includeNumber && nextPreferences.includes("Numbers") ? "true" : "false")
     }
     selectedTargets.forEach((target) => formData.append("RequiredTargets[]", target))
     formData.append("lookupId", lookupId)
@@ -483,26 +1190,47 @@ export function GeneratePage() {
         if (event.message) {
           setLines((current) => [...current, { level: event.level || "info", message: event.message || "" }])
         }
+        if (event.event === "candidate_rejected" && event.password) {
+          const attempt = event.attempt || 1
+          const detail = event.reasons?.length
+            ? event.reasons.join("; ")
+            : event.message || "Did not comply with selected targets."
+          setTriedPasswords((current) => [
+            ...current,
+            {
+              id: `compliance-${attempt}-${current.length}-${event.password}`,
+              attempt,
+              password: event.password || "",
+              status: "compliance_failed",
+              detail,
+            },
+          ])
+          setStatusTitle(`Filtering candidates for compliance`)
+          setStatusSubtitle(detail)
+        }
         if (event.event === "attempt_start" && event.password) {
           const attempt = event.attempt || 1
+          const id = `lookup-${attempt}`
           completedChecksRef.current = 0
           setProgress(0)
           setTriedPasswords((current) => [
-            ...current.filter((item) => item.attempt !== attempt),
-            { attempt, password: event.password || "", status: "checking" },
+            ...current.filter((item) => item.id !== id),
+            { id, attempt, password: event.password || "", status: "checking" },
           ])
         }
         if (event.event === "attempt_result" && event.password) {
           const attempt = event.attempt || 1
+          const id = `lookup-${attempt}`
           const accepted = event.result === "pass"
           const matchDetail = event.matches?.length
             ? `Matched on ${event.matches.map((item) => `${item.site}${item.hash_type ? ` (${item.hash_type})` : ""}`).join(", ")}.`
             : accepted
-              ? "Cleared the sites that responded."
+              ? "Passed selected targets and cleared the sites that responded."
               : "This password was not accepted."
           setTriedPasswords((current) => [
-            ...current.filter((item) => item.attempt !== attempt),
+            ...current.filter((item) => item.id !== id),
             {
+              id,
               attempt,
               password: event.password || "",
               status: accepted ? "accepted" : "failed",
@@ -868,11 +1596,46 @@ export function GeneratePage() {
           </div>
 
           <div className="grid min-w-0 grid-cols-1 gap-6 border-t pt-6">
-            <div>
-              <h2 className="text-base font-semibold">Password Generation Settings</h2>
-              <p className="text-sm text-muted-foreground">
-                Choose a preset or switch to Custom to adjust style, length, character mix, compliance targets, and lookup options.
-              </p>
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+              <div className="min-w-0">
+                <h2 className="text-base font-semibold">Password Generation Settings</h2>
+                <p className="text-sm text-muted-foreground">
+                  Choose a preset or switch to Custom to adjust style, length, character mix, compliance targets, and lookup options.
+                </p>
+              </div>
+              <div className="flex shrink-0 flex-wrap items-center gap-1.5">
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  className="h-8 gap-1.5 text-xs"
+                  onClick={copyShareLink}
+                >
+                  <Link2Icon className="size-3.5" />
+                  Copy link
+                </Button>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  className="h-8 gap-1.5 text-xs"
+                  onClick={copyYamlConfig}
+                >
+                  <CopyIcon className="size-3.5" />
+                  Copy YAML
+                </Button>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  className="h-8 gap-1.5 text-xs"
+                  onClick={openPasteYamlDialog}
+                  disabled={running}
+                >
+                  <ClipboardPasteIcon className="size-3.5" />
+                  Paste YAML
+                </Button>
+              </div>
             </div>
           <div className="grid min-w-0 grid-cols-1 gap-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
@@ -884,7 +1647,7 @@ export function GeneratePage() {
               </span>
             </div>
             <div className="grid gap-2 sm:grid-cols-2">
-              {PRESETS.map((preset) => {
+              {GENERAL_PRESETS.map((preset) => {
                 const active = activePreset === preset.id
                 const est = PRESET_ESTIMATES[preset.id] ?? liveCrack
                 const presetCrackText =
@@ -920,6 +1683,64 @@ export function GeneratePage() {
                 )
               })}
             </div>
+
+            <div className="grid min-w-0 grid-cols-1 gap-2 pt-1">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <Label className="text-xs text-muted-foreground uppercase tracking-wide">
+                  Single-standard compliance presets (all 12)
+                </Label>
+                <Link
+                  to="/compliance"
+                  className="text-xs font-medium text-primary underline-offset-4 hover:underline"
+                >
+                  Compare all 12 standards →
+                </Link>
+              </div>
+              <div className="grid min-w-0 gap-2 sm:grid-cols-2 lg:grid-cols-4">
+                {COMPLIANCE_PRESETS.map((preset) => {
+                  const active = activePreset === preset.id
+                  const est = PRESET_ESTIMATES[preset.id] ?? liveCrack
+                  const presetCrackText =
+                    est.offlineFast === est.offlineSlow
+                      ? `${est.offlineFast} (GPU & slow)`
+                      : `${est.offlineFast} (GPU) · ${est.offlineSlow} (slow)`
+                  return (
+                    <button
+                      key={preset.id}
+                      type="button"
+                      onClick={() => applyPreset(preset.id)}
+                      className={`grid min-w-0 grid-cols-1 content-between gap-2 overflow-hidden rounded-xl border p-3 text-left transition-colors ${
+                        active
+                          ? "border-primary bg-primary/10 ring-1 ring-primary"
+                          : "bg-card hover:bg-muted/50"
+                      }`}
+                    >
+                      <div className="grid min-w-0 gap-1.5">
+                        <div className="flex min-w-0 items-center justify-between gap-2">
+                          <span className="flex min-w-0 items-center gap-2">
+                            <ComplianceBodyLogo id={preset.id} size="sm" />
+                            <span className="truncate text-xs font-semibold sm:text-sm">{preset.title}</span>
+                          </span>
+                          <ComplianceRegionIcon id={preset.id} />
+                        </div>
+                        <span className="break-words text-[11px] leading-snug text-muted-foreground">
+                          {preset.subtitle}
+                        </span>
+                      </div>
+                      <div className="grid min-w-0 gap-1">
+                        <span className="w-fit max-w-full truncate rounded-md bg-muted px-2 py-0.5 font-mono text-[11px] text-foreground">
+                          e.g. {preset.example}
+                        </span>
+                        <span className="inline-flex min-w-0 items-center gap-1 text-[10px] font-medium text-primary">
+                          <ClockIcon className="size-3 shrink-0" />
+                          <span className="truncate">{presetCrackText}</span>
+                        </span>
+                      </div>
+                    </button>
+                  )
+                })}
+              </div>
+            </div>
             {!result?.passwordstrength || running ? (
               <div className="grid gap-1.5 rounded-xl border bg-muted/30 px-3 py-2.5 sm:flex sm:flex-wrap sm:items-center sm:justify-between">
                 <div className="flex items-center gap-2">
@@ -934,6 +1755,26 @@ export function GeneratePage() {
                   </span>
                 </div>
               </div>
+            ) : null}
+            {settingConflicts.length > 0 ? (
+              <Alert variant="destructive">
+                <ShieldAlertIcon />
+                <AlertTitle>Settings cannot meet your selected Compliance &amp; quality targets</AlertTitle>
+                <AlertDescription>
+                  <div className="grid gap-2">
+                    <ul className="grid list-disc gap-1 pl-4 text-xs">
+                      {settingConflicts.map((reason) => (
+                        <li key={reason}>{reason}</li>
+                      ))}
+                    </ul>
+                    <div className="flex flex-wrap gap-2 pt-0.5">
+                      <Button type="button" size="sm" variant="outline" onClick={autoFixSettingsForTargets}>
+                        Auto-fix settings to match targets
+                      </Button>
+                    </div>
+                  </div>
+                </AlertDescription>
+              </Alert>
             ) : null}
           </div>
 
@@ -1060,16 +1901,24 @@ export function GeneratePage() {
                         <label className="flex cursor-pointer items-center gap-2 text-sm">
                           <Checkbox
                             disabled={settingsLocked}
-                            checked={capitalizeWords}
-                            onCheckedChange={(checked) => setCapitalizeWords(checked === true)}
+                            checked={capitalizeWords && preferences.includes("Uppercase")}
+                            onCheckedChange={(checked) => {
+                              const next = checked === true
+                              setCapitalizeWords(next)
+                              toggleCharacterType("Uppercase", next)
+                            }}
                           />
                           <span>Capitalise words</span>
                         </label>
                         <label className="flex cursor-pointer items-center gap-2 text-sm">
                           <Checkbox
                             disabled={settingsLocked}
-                            checked={includeNumber}
-                            onCheckedChange={(checked) => setIncludeNumber(checked === true)}
+                            checked={includeNumber && preferences.includes("Numbers")}
+                            onCheckedChange={(checked) => {
+                              const next = checked === true
+                              setIncludeNumber(next)
+                              toggleCharacterType("Numbers", next)
+                            }}
                           />
                           <span>Include a random number in the middle</span>
                         </label>
@@ -1080,71 +1929,82 @@ export function GeneratePage() {
               ) : null}
             </div>
 
-            {/* 2. Customise length (Super Secure mode) */}
-            {passwordMode === "random" ? (
-              <div className={`rounded-xl border ${!isCustom ? "opacity-85" : ""}`}>
-                <button
-                  type="button"
-                  onClick={() => toggleSection("length")}
-                  className="flex w-full items-center justify-between gap-3 px-4 py-3 text-left transition-colors hover:bg-muted/40"
-                >
-                  <div className="min-w-0">
-                    <p className="text-sm font-medium">Customise length</p>
-                    <p className="text-xs text-muted-foreground">8–128 characters (16+ recommended for all standards)</p>
+            {/* 2. Customise length (available for ALL styles: exact length for Super Secure, min total length for Memorable & Pronounceable) */}
+            <div className={`rounded-xl border ${!isCustom ? "opacity-85" : ""}`}>
+              <button
+                type="button"
+                onClick={() => toggleSection("length")}
+                className="flex w-full items-center justify-between gap-3 px-4 py-3 text-left transition-colors hover:bg-muted/40"
+              >
+                <div className="min-w-0">
+                  <p className="text-sm font-medium">
+                    {passwordMode === "random" ? "Customise length" : "Customise minimum length"}
+                  </p>
+                  <p className="text-xs text-muted-foreground">
+                    {passwordMode === "random"
+                      ? "8–128 characters (16+ recommended for all standards)"
+                      : "Minimum total length (8–128 chars — adds extra words or syllables if needed)"}
+                  </p>
+                </div>
+                <div className="flex items-center gap-2">
+                  <Badge variant="outline" className="shrink-0 tabular-nums">
+                    {passwordMode === "random" ? `${length} chars` : `Min ${length} chars`}
+                  </Badge>
+                  {openSections.length ? <ChevronUpIcon className="size-4 text-muted-foreground" /> : <ChevronDownIcon className="size-4 text-muted-foreground" />}
+                </div>
+              </button>
+              {openSections.length ? (
+                <div className={`grid gap-3 border-t p-4 ${settingsLocked ? "pointer-events-none opacity-65" : ""}`}>
+                  <div className="flex items-center justify-between">
+                    <Label htmlFor="length">
+                      {passwordMode === "random" ? "Length" : "Minimum total length"}
+                    </Label>
+                    <span className="text-sm tabular-nums">{length}</span>
                   </div>
-                  <div className="flex items-center gap-2">
-                    <Badge variant="outline" className="shrink-0 tabular-nums">
-                      {length} chars
-                    </Badge>
-                    {openSections.length ? <ChevronUpIcon className="size-4 text-muted-foreground" /> : <ChevronDownIcon className="size-4 text-muted-foreground" />}
-                  </div>
-                </button>
-                {openSections.length ? (
-                  <div className={`grid gap-3 border-t p-4 ${settingsLocked ? "pointer-events-none opacity-65" : ""}`}>
-                    <div className="flex items-center justify-between">
-                      <Label htmlFor="length">Length</Label>
-                      <span className="text-sm tabular-nums">{length}</span>
-                    </div>
-                    <Slider
-                      id="length"
-                      min={8}
-                      max={128}
-                      step={1}
-                      disabled={settingsLocked}
-                      value={[length]}
-                      onValueChange={(value) => setLength(value[0] ?? 16)}
-                    />
-                    <p className="text-xs text-muted-foreground">
-                      Longer passwords are harder to reverse. {recommendedSettingsSource.summary}
-                    </p>
-                  </div>
-                ) : null}
-              </div>
-            ) : null}
+                  <Slider
+                    id="length"
+                    min={8}
+                    max={128}
+                    step={1}
+                    disabled={settingsLocked}
+                    value={[length]}
+                    onValueChange={(value) => setLength(value[0] ?? 16)}
+                  />
+                  <p className="text-xs text-muted-foreground">
+                    {passwordMode === "random"
+                      ? `Longer passwords are harder to reverse. ${recommendedSettingsSource.summary}`
+                      : `If your selected ${passwordMode === "memorable" ? "words" : "syllables"} are shorter than ${length} characters, StablePass adds extra ones automatically.`}
+                  </p>
+                </div>
+              ) : null}
+            </div>
 
-            {/* 3. Customise character types & minimums (Super Secure mode) */}
-            {passwordMode === "random" ? (
-              <div className={`rounded-xl border ${showInvalid && missingTypes ? "ring-2 ring-destructive/50" : ""} ${!isCustom ? "opacity-85" : ""}`}>
-                <button
-                  type="button"
-                  onClick={() => toggleSection("characters")}
-                  className="flex w-full items-center justify-between gap-3 px-4 py-3 text-left transition-colors hover:bg-muted/40"
-                >
-                  <div className="min-w-0">
-                    <p className={`text-sm font-medium ${showInvalid && missingTypes ? "field-invalid" : ""}`}>
-                      Customise character types &amp; minimums
-                    </p>
-                    <p className="text-xs text-muted-foreground">Lowercase, Uppercase, Symbols, Numbers &amp; ambiguous filter</p>
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <Badge variant={missingTypes ? "destructive" : "outline"} className="shrink-0">
-                      {preferences.length}/4 types
-                    </Badge>
-                    {openSections.characters ? <ChevronUpIcon className="size-4 text-muted-foreground" /> : <ChevronDownIcon className="size-4 text-muted-foreground" />}
-                  </div>
-                </button>
-                {openSections.characters ? (
-                  <div className={`grid gap-3 border-t p-4 ${settingsLocked ? "pointer-events-none opacity-65" : ""}`}>
+            {/* 3. Customise character types & minimums (available for ALL styles!) */}
+            <div className={`rounded-xl border ${showInvalid && missingTypes ? "ring-2 ring-destructive/50" : ""} ${!isCustom ? "opacity-85" : ""}`}>
+              <button
+                type="button"
+                onClick={() => toggleSection("characters")}
+                className="flex w-full items-center justify-between gap-3 px-4 py-3 text-left transition-colors hover:bg-muted/40"
+              >
+                <div className="min-w-0">
+                  <p className={`text-sm font-medium ${showInvalid && missingTypes ? "field-invalid" : ""}`}>
+                    Customise character types &amp; minimums
+                  </p>
+                  <p className="text-xs text-muted-foreground">
+                    {passwordMode === "random"
+                      ? "Lowercase, Uppercase, Symbols, Numbers & ambiguous filter"
+                      : "Control uppercase, lowercase, numbers, symbol minimums & ambiguous filter on your passphrase"}
+                  </p>
+                </div>
+                <div className="flex items-center gap-2">
+                  <Badge variant={missingTypes ? "destructive" : "outline"} className="shrink-0">
+                    {preferences.length}/4 types
+                  </Badge>
+                  {openSections.characters ? <ChevronUpIcon className="size-4 text-muted-foreground" /> : <ChevronDownIcon className="size-4 text-muted-foreground" />}
+                </div>
+              </button>
+              {openSections.characters ? (
+                <div className={`grid gap-3 border-t p-4 ${settingsLocked ? "pointer-events-none opacity-65" : ""}`}>
                     <div className="grid min-w-0 gap-3 sm:grid-cols-2">
                       {characterOptions.map((option) => {
                         const enabled = preferences.includes(option.id)
@@ -1204,7 +2064,6 @@ export function GeneratePage() {
                   </div>
                 ) : null}
               </div>
-            ) : null}
 
             {/* 4. Compliance & quality targets */}
             <div className={`rounded-xl border ${!isCustom ? "opacity-85" : ""}`}>
@@ -1299,6 +2158,59 @@ export function GeneratePage() {
           </div>
         </CardContent>
       </Card>
+
+      <Dialog open={yamlOpen} onOpenChange={setYamlOpen}>
+        <DialogContent className="sm:max-w-xl">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <FileCode2Icon className="size-4 text-primary" />
+              Paste YAML Configuration
+            </DialogTitle>
+            <DialogDescription>
+              Paste a StablePass YAML config below (or load your current config to edit it directly) to apply those
+              password generation settings.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="grid gap-3">
+            <div className="flex flex-wrap items-center gap-2">
+              <Button type="button" variant="outline" size="sm" className="h-8 gap-1.5 text-xs" onClick={pasteYamlFromClipboard}>
+                <ClipboardPasteIcon className="size-3.5" />
+                Paste from clipboard
+              </Button>
+              <Button type="button" variant="outline" size="sm" className="h-8 gap-1.5 text-xs" onClick={loadCurrentYamlIntoEditor}>
+                <FileCode2Icon className="size-3.5" />
+                Load current YAML
+              </Button>
+            </div>
+            <textarea
+              value={yamlDraft}
+              onChange={(event) => {
+                setYamlDraft(event.target.value)
+                if (yamlError) setYamlError("")
+              }}
+              rows={13}
+              spellCheck={false}
+              placeholder={`# StablePass Password Generation Config\npreset: custom\nstyle:\n  mode: random\n  length: 20\ncharacters:\n  types: [Lowercase, Uppercase, Symbols, Numbers]\ncompliance:\n  targets: [nist, owasp, cisa, ncsc, patterns]`}
+              className="w-full resize-y rounded-xl border border-input bg-muted/20 px-3 py-2.5 font-mono text-xs leading-relaxed text-foreground placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/40 focus-visible:outline-none"
+            />
+            {yamlError ? (
+              <Alert variant="destructive">
+                <ShieldAlertIcon />
+                <AlertTitle>Invalid YAML configuration</AlertTitle>
+                <AlertDescription>{yamlError}</AlertDescription>
+              </Alert>
+            ) : null}
+          </div>
+          <DialogFooter>
+            <Button type="button" variant="outline" onClick={() => setYamlOpen(false)}>
+              Cancel
+            </Button>
+            <Button type="button" onClick={applyPastedYaml}>
+              Apply YAML
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       <SavePrintDialog
         open={saveOpen}
